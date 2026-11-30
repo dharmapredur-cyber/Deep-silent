@@ -170,8 +170,60 @@ try {
   })()`);
   assert.deepEqual(cues, ['bite', 'bite', 'death']);
   assert.equal(await evaluate("document.getElementById('panel-title').textContent"), 'Дайвер погиб');
+  const recovery = await evaluate(`(() => {
+    const clock = Date.now;
+    const initialTime = clock();
+    let now = initialTime;
+    Date.now = () => now;
+    try {
+      const Dive = Object.getPrototypeOf(window.DepthSimulation.Dive);
+      const dive = new Dive(() => {}, () => {});
+      const { wreckDeck, predatorTypes } = window.DepthWorld;
+      const treasure = dive.treasures.find(item => item.type === 4 && wreckDeck(item.x, item.y));
+      const guard = dive.predators.at(-1);
+      const [exploded, defused] = dive.mines;
+      const input = { x: 0, y: 0 };
+      const moveTo = ({ x, y }) => Object.assign(dive.player, { x, y, invulnerable: 10 });
+      moveTo(treasure);
+      dive.step(1/60, input);
+      guard.x -= 12;
+      dive.hitPredator(guard, guard.hp, guard.x, guard.y);
+      moveTo(exploded);
+      dive.step(1/60, input);
+      dive.profile.kits = 1;
+      moveTo(defused);
+      const usedKit = dive.defuseMine() && dive.profile.kits === 0;
+      const status = run => [run.treasureAvailable(treasure), !run.predators[guard.id].dead,
+        run.mineAvailable(exploded), run.mineAvailable(defused)];
+      const hidden = status(dive);
+      const pending = dive.pendingXp;
+      now += 30_000;
+      dive.now = now;
+      const heldUntilSurfacing = dive.profile.xp === 0 && pending > 0;
+      dive.bankRewards();
+      now = initialTime + 179_999;
+      const reloaded = new Dive(() => {}, () => {});
+      const stillHidden = status(reloaded);
+      now++;
+      dive.now = now;
+      moveTo(guard);
+      dive.recoverPredators();
+      const restored = dive.predators[guard.id];
+      return { usedKit, hidden, stillHidden, visible: status(dive), heldUntilSurfacing,
+        banked: dive.profile.xp === pending && dive.profile.haul.includes(treasure.id),
+        restoredAtHome: restored.x === guard.homeX && restored.y === guard.homeY
+          && restored.hp === predatorTypes[guard.type].hp };
+    } finally {
+      Date.now = clock;
+    }
+  })()`);
+  assert.deepEqual(recovery, {
+    usedKit: true, hidden: [false, false, false, false], stillHidden: [false, false, false, false],
+    visible: [true, true, true, true], heldUntilSurfacing: true, banked: true, restoredAtHome: true,
+  });
   console.log('Android accepted both SoundPool recordings and mute. Gameplay emitted both cues.');
   console.log('Start button is tappable in the Android WebView at', menu.width + '×' + menu.height);
+  console.log('Treasure, wreck guard, exploded mine and disarmed mine recover after 180 seconds, including after reload.');
 } finally {
   socket.close();
   adb('forward', '--remove', 'tcp:' + port);

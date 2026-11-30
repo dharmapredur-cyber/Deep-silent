@@ -11,8 +11,7 @@
   const ghostReturnDelay = 20_000;
   const breathDuration = .82;
   const shieldDuration = .68;
-  const treasureDelay = 120_000;
-  const predatorDelay = 90_000;
+  const recoveryDelay = 180_000;
   const upgrades = [
     { id: 'air', icon: 'air', name: 'Запас воздуха', costs: [85, 175, 315], values: [28, 36, 46, 58], copy: 'Больше времени на глубине.' },
     { id: 'speed', icon: 'bolt', name: 'Скорость', costs: [100, 215, 340], values: [218, 248, 279, 313], copy: 'Быстрее гребок и рывок.' },
@@ -33,11 +32,11 @@
     return Array.isArray(values) ? [...new Set(values.filter(id => Number.isInteger(id) && sites[id]))] : [];
   }
 
-  function recoveryTimes(ids, time, previous, delay, depth) {
-    const entries = ids.filter(id => W.renewsAt(depth(id))).map(id => [
-      id, Number.isFinite(previous?.[id]) ? previous[id] : time + delay,
-    ]);
-    return Object.fromEntries(entries);
+  function activeRecovery(sites, saved, time) {
+    return Object.fromEntries(sites.flatMap((_, id) => {
+      const deadline = saved?.[id];
+      return Number.isFinite(deadline) && deadline > time ? [[id, deadline]] : [];
+    }));
   }
 
   function expeditionFrom(saved = {}) {
@@ -51,17 +50,15 @@
     }
     const sameLayout = saved.layoutVersion === W.layoutVersion && Number.isSafeInteger(saved.worldSeed);
     const haul = sameLayout ? savedIds(saved.haul, layout.treasures) : [];
-    const gonePredators = sameLayout ? savedIds(saved.gonePredators, layout.predators) : [];
     const time = Date.now();
     const profile = {
       xp: Math.max(0, Math.floor(Number(saved.xp) || 0)),
       levels,
       haul,
-      gonePredators,
-      treasureRecovery: recoveryTimes(haul, time, saved.treasureRecovery, treasureDelay, id => layout.treasures[id].y),
-      predatorRecovery: recoveryTimes(gonePredators, time, saved.predatorRecovery, predatorDelay, id => layout.predators[id].y),
+      treasureRecovery: sameLayout ? activeRecovery(layout.treasures, saved.treasureRecovery, time) : {},
+      predatorRecovery: sameLayout ? activeRecovery(layout.predators, saved.predatorRecovery, time) : {},
+      mineRecovery: activeRecovery(W.mineSites, saved.mineRecovery, time),
       ghostBackAt: Number.isFinite(saved.ghostBackAt) && saved.ghostBackAt > time ? saved.ghostBackAt : 0,
-      disarmedMines: savedIds(saved.disarmedMines, W.mineSites),
       layoutVersion: W.layoutVersion,
       worldSeed,
       controlMode: saved.controlMode === 'tilt' ? 'tilt' : 'stick',
@@ -123,8 +120,7 @@
         x: W.spawn.x, y: W.spawn.y, vx: 0, vy: 0, angle: .18, face: 1,
         lives: this.value('life'), air: this.value('air'), boostCharge: this.value('boostDuration'), invulnerable: 0,
       };
-      this.haul = [];
-      this.defeated = [];
+      this.haul = new Set();
       this.pendingXp = 0;
       this.effects = [];
       this.shots = [];
@@ -141,13 +137,9 @@
       this.phase = 0;
       this.activeZone = W.zone(this.player.x, this.player.y);
       this.ghost = { ...W.wreck.ghostHome, face: -1 };
-      this.mines = W.mineSites.map(([x, y], id) => ({
-        x, y, id, live: !this.profile.disarmedMines.includes(id), fuse: 0,
-      }));
-      this.predators = this.layout.predators.map((site, id) => {
-        const defeated = this.profile.gonePredators.includes(id) && !this.predatorReady(id);
-        return createPredator(site, id, !site.active || defeated);
-      });
+      this.mines = W.mineSites.map(([x, y], id) => ({ x, y, id, fuse: 0 }));
+      this.predators = this.layout.predators.map((site, id) =>
+        createPredator(site, id, !site.active || this.profile.predatorRecovery[id] > this.now));
     }
 
     respawn() {
@@ -177,20 +169,27 @@
     }
 
     treasureAvailable(item) {
-      return !this.haul.includes(item.id)
-        && (!this.profile.haul.includes(item.id) || this.profile.treasureRecovery[item.id] <= this.now);
+      return (this.profile.treasureRecovery[item.id] ?? 0) <= this.now;
     }
 
-    predatorReady(id) {
-      return this.profile.predatorRecovery[id] <= this.now;
+    mineAvailable(mine) {
+      return (this.profile.mineRecovery[mine.id] ?? 0) <= this.now;
+    }
+
+    deactivateMine(mine) {
+      mine.fuse = 0;
+      this.profile.mineRecovery[mine.id] = this.now + recoveryDelay;
+      this.save();
     }
 
     recoverPredators() {
-      const p = this.player;
       for (const predator of this.predators) {
-        if (!predator.dead || !this.predatorReady(predator.id) || this.defeated.includes(predator.id)) continue;
-        if (Math.hypot(p.x - predator.homeX, p.y - predator.homeY) < 220) continue;
-        this.predators[predator.id] = createPredator(this.layout.predators[predator.id], predator.id);
+        const id = predator.id;
+        if (predator.dead && this.profile.predatorRecovery[id] <= this.now) {
+          const site = this.layout.predators[id];
+          this.predators[id] = createPredator(site, id, !site.active);
+          delete this.profile.predatorRecovery[id];
+        }
       }
     }
 
@@ -220,7 +219,7 @@
       let nearest = mineKitReach;
       let target;
       for (const mine of this.mines) {
-        if (!mine.live) continue;
+        if (!this.mineAvailable(mine)) continue;
         const distance = Math.hypot(p.x - mine.x, p.y - mine.y);
         if (distance > nearest || !W.lineClear(p.x, p.y, mine.x, mine.y)) continue;
         nearest = distance;
@@ -236,10 +235,8 @@
         this.announce('locked', mine ? 'Купи набор на поверхности' : 'Подплыви ближе к мине');
         return false;
       }
-      mine.live = false;
       this.profile.kits--;
-      this.profile.disarmedMines.push(mine.id);
-      this.save();
+      this.deactivateMine(mine);
       this.spark(mine.x, mine.y, '#c4efb1', 18, 74);
       this.announce('defuse', 'Мина обезврежена');
       return true;
@@ -297,8 +294,7 @@
       this.sprint = false;
       this.expeditionEnded = true;
       Object.assign(this, expeditionFrom({ bestDepth, muted, controlMode }));
-      this.haul = [];
-      this.defeated = [];
+      this.haul.clear();
       this.pendingXp = 0;
       this.save();
       this.announce('death');
@@ -380,8 +376,9 @@
       if (predator.hp > 0) return;
       const info = W.predatorTypes[predator.type];
       predator.dead = true;
-      this.defeated.push(predator.id);
+      this.profile.predatorRecovery[predator.id] = this.now + recoveryDelay;
       this.pendingXp += info.xp;
+      this.save();
       this.announce('kill', info.name + ' · ' + info.xp + ' ОП к зачислению');
     }
 
@@ -393,16 +390,10 @@
         this.profile.xp += this.pendingXp;
         for (const id of this.haul) {
           if (!this.profile.haul.includes(id)) this.profile.haul.push(id);
-          if (W.renewsAt(this.treasures[id].y)) this.profile.treasureRecovery[id] = this.now + treasureDelay;
-        }
-        for (const id of this.defeated) {
-          if (!this.profile.gonePredators.includes(id)) this.profile.gonePredators.push(id);
-          if (W.renewsAt(this.layout.predators[id].y)) this.profile.predatorRecovery[id] = this.now + predatorDelay;
         }
         this.announce('bank', '+' + this.pendingXp + ' ОП зачислено');
         this.spark(this.player.x, 2, '#dcfc93', 22);
-        this.haul = [];
-        this.defeated = [];
+        this.haul.clear();
         this.pendingXp = 0;
         if (treasureCount < this.treasures.length && this.profile.haul.length === this.treasures.length) {
           this.announce('milestone', 'Все сокровища найдены!');
@@ -509,30 +500,32 @@
           if (Math.hypot(item.x - p.x, item.y - p.y) > 27 || !this.treasureAvailable(item)
             || !W.lineClear(p.x, p.y, item.x, item.y)) continue;
           const info = W.treasureTypes[item.type];
-          this.haul.push(item.id);
+          this.haul.add(item.id);
+          this.profile.treasureRecovery[item.id] = this.now + recoveryDelay;
           this.pendingXp += info.xp;
+          this.save();
           this.spark(item.x, item.y, info.color, 15);
           this.announce('find', info.name + ' · ' + info.xp + ' ОП к зачислению', info.color);
         }
       }
 
       for (const mine of this.mines) {
-        if (!mine.live) continue;
+        if (!this.mineAvailable(mine)) continue;
         const distance = Math.hypot(mine.x - p.x, mine.y - p.y);
         mine.fuse = distance < 91 ? mine.fuse + dt : 0;
         if (distance < 31 && W.lineClear(mine.x, mine.y, p.x, p.y)) {
-          mine.live = false;
+          this.deactivateMine(mine);
           this.spark(mine.x, mine.y, '#fcb17b', 36, 220);
           this.announce('mine');
           this.damage(2, 'Взрыв мины', 'mine-hit');
           if (!p.lives) return;
         }
       }
+      this.recoverPredators();
       if (attack) this.shoot(ux, uy);
       if (knife) this.swingKnife(ux, uy);
       this.updateGhost(dt);
       if (!p.lives) return;
-      this.recoverPredators();
       this.updatePredators(dt);
       if (!p.lives) return;
       this.updateShots(dt);

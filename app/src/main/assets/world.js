@@ -240,10 +240,6 @@
     if (y > 768 && x < 2750) return zones[2];
     return x < 980 ? zones[0] : zones[1];
   }
-  function renewsAt(y) {
-    return y >= 500 && y <= 1660;
-  }
-
   const layoutVersion = 1;
   const depthLimits = [380, 1000, 1760, 2500, height];
   const treasureWeights = [[78, 19, 2.6, .4], [37, 51, 10.5, 1.5], [13, 36, 43, 8], [5, 19, 58, 18], [3, 9, 47, 41]];
@@ -398,7 +394,7 @@
 
   window.DepthWorld = {
     tile, cols, rows, width, height, spawn, clamp, mix, seed, terrain, cell, solid,
-    fits, lineClear, treasureTypes, mineSites, predatorTypes, zones, zone, renewsAt, generateLayout, layoutVersion,
+    fits, lineClear, treasureTypes, mineSites, predatorTypes, zones, zone, generateLayout, layoutVersion,
     wreck, wreckDeck,
   };
 })();

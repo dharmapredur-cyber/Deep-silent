@@ -735,7 +735,7 @@
       for (const item of dive.treasures) {
         if (visible(item.x, item.y) && dive.treasureAvailable(item)) treasure(c, item, time);
       }
-      for (const obj of dive.mines) if (obj.live && visible(obj.x, obj.y)) mine(c, obj, time);
+      for (const obj of dive.mines) if (visible(obj.x, obj.y) && dive.mineAvailable(obj)) mine(c, obj, time);
       const nearbyPredators = dive.predators.filter(obj => !obj.dead && visible(obj.x, obj.y, 166));
       if (nearbyPredators.length) {
         c.save();
