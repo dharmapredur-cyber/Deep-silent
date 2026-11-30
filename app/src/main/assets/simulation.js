@@ -6,8 +6,9 @@
   const knifeReaches = [56, 61, 67, 73];
   const knifeArc = .91;
   const knifeDuration = .20;
-  const mineKitCost = 100;
   const mineKitReach = 85;
+  const amuletReach = 175;
+  const ghostReturnDelay = 20_000;
   const breathDuration = .82;
   const shieldDuration = .68;
   const treasureDelay = 120_000;
@@ -16,11 +17,16 @@
     { id: 'air', icon: 'air', name: 'Запас воздуха', costs: [85, 175, 315], values: [28, 36, 46, 58], copy: 'Больше времени на глубине.' },
     { id: 'speed', icon: 'bolt', name: 'Скорость', costs: [100, 215, 340], values: [218, 248, 279, 313], copy: 'Быстрее гребок и рывок.' },
     { id: 'life', icon: 'heart', name: 'Запас жизней', costs: [135, 275, 420], values: [3, 4, 5, 6], copy: 'Помогает пережить столкновения.' },
-    { id: 'weapon', icon: 'spear', name: 'Гарпун', costs: [130, 280, 440], values: [0, 1, 2, 3], copy: 'Больше урона на расстоянии.' },
+    { id: 'weapon', icon: 'spear', name: 'Гарпуномёт', costs: [130, 280, 440], values: [0, 1, 2, 3], copy: 'Больше урона на расстоянии. Гарпуны продаются отдельно.' },
     { id: 'knife', icon: 'knife', name: 'Нож', firstLevel: 1, costs: [95, 215, 350], values: [1, 1.5, 2, 3], reaches: knifeReaches },
     { id: 'insulation', icon: 'shield', name: 'Электрозащита', costs: [150, 270, 420], values: [0, 1, 2, 3], copy: 'Костюм защищает от разрядов скатов.' },
-    { id: 'boostDuration', icon: 'bolt', name: 'Длительность рывка', firstLevel: 1, costs: [95, 190, 325], values: [2, 2.6, 3.3, 4], copy: 'Запас' },
+    { id: 'boostDuration', icon: 'bolt', name: 'Длительность рывка', firstLevel: 1, costs: [95, 190, 325], values: [.5, 1, 1.5, 2], copy: 'Запас' },
     { id: 'boostRecovery', icon: 'air', name: 'Восстановление рывка', firstLevel: 1, costs: [100, 200, 335], values: [10, 8, 6.5, 5], copy: 'Полная зарядка' },
+  ];
+  const consumables = [
+    { id: 'ammo', stock: 'harpoons', icon: 'spear', name: 'Гарпуны · 10 шт.', cost: 100, amount: 10, copy: 'Один гарпун на выстрел.' },
+    { id: 'kit', stock: 'kits', icon: 'kit', name: 'Набор для мин', cost: 100, amount: 1, copy: 'Обезвреживает одну мину.' },
+    { id: 'amulet', stock: 'amulets', icon: 'amulet', name: 'Амулет', cost: 200, amount: 1, copy: 'Отгоняет призрака корабля на 20 с.' },
   ];
 
   function savedIds(values, sites) {
@@ -47,7 +53,6 @@
     const haul = sameLayout ? savedIds(saved.haul, layout.treasures) : [];
     const gonePredators = sameLayout ? savedIds(saved.gonePredators, layout.predators) : [];
     const time = Date.now();
-    const kits = Number.isSafeInteger(saved.kits) && saved.kits >= 0 ? saved.kits : 0;
     const profile = {
       xp: Math.max(0, Math.floor(Number(saved.xp) || 0)),
       levels,
@@ -55,7 +60,7 @@
       gonePredators,
       treasureRecovery: recoveryTimes(haul, time, saved.treasureRecovery, treasureDelay, id => layout.treasures[id].y),
       predatorRecovery: recoveryTimes(gonePredators, time, saved.predatorRecovery, predatorDelay, id => layout.predators[id].y),
-      kits,
+      ghostBackAt: Number.isFinite(saved.ghostBackAt) && saved.ghostBackAt > time ? saved.ghostBackAt : 0,
       disarmedMines: savedIds(saved.disarmedMines, W.mineSites),
       layoutVersion: W.layoutVersion,
       worldSeed,
@@ -64,6 +69,9 @@
       foundZones: Array.isArray(saved.foundZones) ? saved.foundZones.filter(id => W.zones.some(zone => zone.id === id)) : [],
       muted: saved.muted === true,
     };
+    for (const { stock } of consumables) {
+      profile[stock] = Number.isSafeInteger(saved[stock]) && saved[stock] >= 0 ? saved[stock] : 0;
+    }
     return { profile, layout };
   }
 
@@ -101,6 +109,12 @@
     get meters() { return Math.max(0, Math.round(this.player.y / 18)); }
     get treasures() { return this.layout.treasures; }
     get knifeReach() { return knifeReaches[this.profile.levels.knife]; }
+    get ghostWait() { return Math.max(0, Math.ceil((this.profile.ghostBackAt - this.now) / 1000)); }
+    get insideWreck() { return Boolean(W.wreckDeck(this.player.x, this.player.y)); }
+    get ghostWithinReach() {
+      return this.insideWreck && !this.ghostWait
+        && Math.hypot(this.ghost.x - this.player.x, this.ghost.y - this.player.y) <= amuletReach;
+    }
 
     resetExpedition() {
       this.now = Date.now();
@@ -126,6 +140,7 @@
       this.boostDepleted = false;
       this.phase = 0;
       this.activeZone = W.zone(this.player.x, this.player.y);
+      this.ghost = { ...W.wreck.ghostHome, face: -1 };
       this.mines = W.mineSites.map(([x, y], id) => ({
         x, y, id, live: !this.profile.disarmedMines.includes(id), fuse: 0,
       }));
@@ -179,14 +194,23 @@
       }
     }
 
-    get canBuyKit() { return this.atSurface && this.profile.xp >= mineKitCost; }
+    canBuyConsumable(item) {
+      return this.atSurface && this.profile.xp >= item.cost;
+    }
 
-    buyKit() {
-      if (!this.canBuyKit) return false;
-      this.profile.xp -= mineKitCost;
-      this.profile.kits++;
+    repelGhost() {
+      if (!this.insideWreck) return false;
+      if (this.ghostWait || !this.ghostWithinReach || !this.profile.amulets) {
+        const message = this.ghostWait ? 'Призрак вернётся через ' + this.ghostWait + ' с'
+          : !this.profile.amulets ? 'Купи амулет на поверхности' : 'Подплыви ближе к призраку';
+        this.announce('locked', message);
+        return false;
+      }
+      this.profile.amulets--;
+      this.profile.ghostBackAt = this.now + ghostReturnDelay;
       this.save();
-      this.announce('upgrade', 'Набор куплен · запас ' + this.profile.kits);
+      this.spark(this.ghost.x, this.ghost.y, '#b5f5e8', 30, 175);
+      this.announce('defuse', 'Призрак отступил на 20 с');
       return true;
     }
 
@@ -229,6 +253,15 @@
     }
 
     buy(id) {
+      const supply = consumables.find(item => item.id === id);
+      if (supply) {
+        if (!this.canBuyConsumable(supply)) return false;
+        this.profile.xp -= supply.cost;
+        this.profile[supply.stock] += supply.amount;
+        this.save();
+        this.announce('upgrade', supply.name + ' · в запасе ' + this.profile[supply.stock]);
+        return true;
+      }
       const item = upgrades.find(candidate => candidate.id === id);
       if (!item) return false;
       const { level, cost, canBuy } = this.upgradeOffer(item);
@@ -296,8 +329,9 @@
     shoot(x, y) {
       if (this.atSurface || this.cooldown > 0) return;
       const weapon = this.value('weapon');
-      if (!weapon) {
-        this.announce('locked', 'Гарпун можно купить на поверхности');
+      if (!weapon || !this.profile.harpoons) {
+        this.announce('locked', weapon ? 'Гарпуны закончились. Купи комплект на поверхности'
+          : 'Купи гарпуномёт на поверхности');
         this.cooldown = .75;
         return;
       }
@@ -305,6 +339,8 @@
       const angle = this.aim(x, y);
       this.shots.push({ x: p.x + Math.cos(angle) * 12, y: p.y + Math.sin(angle) * 12,
         angle, ttl: .45 + weapon * .08, damage: weapon });
+      this.profile.harpoons--;
+      this.save();
       this.cooldown = .76 - weapon * .1;
       this.announce('shot');
     }
@@ -494,6 +530,8 @@
       }
       if (attack) this.shoot(ux, uy);
       if (knife) this.swingKnife(ux, uy);
+      this.updateGhost(dt);
+      if (!p.lives) return;
       this.recoverPredators();
       this.updatePredators(dt);
       if (!p.lives) return;
@@ -507,6 +545,32 @@
         effect.vy = effect.vy * (1 - dt) - 16 * dt;
       }
       this.effects = this.effects.filter(effect => effect.ttl > 0);
+    }
+
+    updateGhost(dt) {
+      if (this.ghostWait) return;
+      const ghost = this.ghost;
+      const home = W.wreck.ghostHome;
+      if (this.profile.ghostBackAt) {
+        this.profile.ghostBackAt = 0;
+        Object.assign(ghost, home);
+        this.save();
+        if (this.insideWreck) this.announce('warning', 'Призрак вернулся');
+      }
+      const p = this.player;
+      const chasing = this.insideWreck && Math.hypot(p.x - ghost.x, p.y - ghost.y) < 370;
+      const targetX = chasing ? p.x : home.x + Math.sin(this.phase * .36) * 255;
+      const targetY = chasing ? p.y : home.y + Math.sin(this.phase * .79) * 182;
+      const dx = targetX - ghost.x;
+      const dy = targetY - ghost.y;
+      const distance = Math.hypot(dx, dy);
+      const travel = Math.min(distance, dt * (chasing ? 169 : 126));
+      if (distance > 0) {
+        ghost.x += dx / distance * travel;
+        ghost.y += dy / distance * travel;
+      }
+      if (Math.abs(dx) > 2) ghost.face = dx > 0 ? 1 : -1;
+      if (chasing && Math.hypot(p.x - ghost.x, p.y - ghost.y) < 37) this.damage(1, 'Прикосновение призрака');
     }
 
     updateElectricAttack(predator, info, dt) {
@@ -598,5 +662,5 @@
     }
   }
 
-  window.DepthSimulation = { Dive, upgrades, knifeArc, knifeDuration, mineKitCost, shieldDuration };
+  window.DepthSimulation = { Dive, upgrades, consumables, knifeArc, knifeDuration, shieldDuration };
 })();

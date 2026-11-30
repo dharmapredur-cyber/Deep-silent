@@ -75,19 +75,27 @@
         <div class="bag" id="bag" title="Опыт за находки и победы начисляется при всплытии"><span data-icon="bag"></span><span id="bag-text">0 ОП к зачислению</span></div>
       </div>
       <div class="boost-gauge" id="boost-gauge">
-        <div class="boost-meta"><span data-icon="bolt"></span><span>Рывок</span><strong id="boost-text">2 с</strong></div>
-        <div class="meter" id="boost-meter" role="progressbar" aria-label="Заряд рывка" aria-valuemin="0" aria-valuemax="2" aria-valuenow="2"><div id="boost-fill"></div></div>
+        <div class="boost-meta"><span data-icon="bolt"></span><span>Рывок</span><strong id="boost-text">0,5 с</strong></div>
+        <div class="meter" id="boost-meter" role="progressbar" aria-label="Заряд рывка" aria-valuemin="0" aria-valuemax="0.5" aria-valuenow="0.5"><div id="boost-fill"></div></div>
       </div>
-      <button class="icon-button mine-tool" id="defuse" type="button" title="Обезвредить мину · R">
-        <span data-icon="kit"></span><span>Наборы</span><strong id="kit-count">0</strong>
-      </button>
+      <div class="equipment-tools">
+        <span class="icon-button equipment-tool" id="ammo-stock" role="img" aria-label="Гарпунов в запасе 0" title="Гарпуны в запасе">
+          <span data-icon="spear"></span><strong id="ammo-count">0</strong>
+        </span>
+        <button class="icon-button equipment-tool" id="repel" type="button" title="Отогнать призрака · T" hidden>
+          <span data-icon="amulet"></span><span>Амулет</span><strong id="amulet-count">0</strong>
+        </button>
+        <button class="icon-button equipment-tool" id="defuse" type="button" title="Обезвредить мину · R">
+          <span data-icon="kit"></span><span>Наборы</span><strong id="kit-count">0</strong>
+        </button>
+      </div>
       <div class="touch-controls">
         <div id="joystick" class="joystick" aria-label="Джойстик плавания"><span data-icon="move"></span><div id="knob" class="knob"></div></div>
         <button class="icon-button tilt-calibration" type="button" data-action="calibrate"><span data-icon="tilt"></span><span>Калибровка</span></button>
         <div class="touch-actions">
           <button class="touch-button" id="attack" type="button" aria-label="Выстрелить гарпуном"><span data-icon="spear"></span><span>Гарпун</span></button>
-          <button class="touch-button" id="knife" type="button" aria-label="Ударить ножом"><span data-icon="knife"></span><span>Нож</span></button>
           <button class="touch-button boost" id="boost" type="button" aria-label="Ускориться"><span data-icon="bolt"></span><span>Рывок</span><i id="boost-button-fill"></i></button>
+          <button class="touch-button" id="knife" type="button" aria-label="Ударить ножом"><span data-icon="knife"></span><span>Нож</span></button>
         </div>
       </div>
     </section>

@@ -102,11 +102,13 @@ kbd{display:inline-flex;justify-content:center;align-items:center;min-height:24p
 .boost-gauge .meter{height:3px}
 .boost-gauge.recharging .boost-meta strong{color:#a9c9d5}
 .boost-gauge.recharging .meter div,.boost.recharging #boost-button-fill{background:#a9c9d5}
-.mine-tool{position:absolute;right:max(16px,env(safe-area-inset-right));bottom:max(58px,calc(env(safe-area-inset-bottom) + 48px));padding:0 9px;height:34px;font-size:10px;font-weight:800;pointer-events:auto}
-.mine-tool svg{width:16px;height:16px}
-.mine-tool strong{color:var(--lime);font-variant-numeric:tabular-nums}
-.mine-tool.ready{border-color:var(--lime);background:#214c43}
-.touch-mode .mine-tool{right:max(23px,env(safe-area-inset-right));bottom:calc(max(49px,env(safe-area-inset-bottom) + 42px) + clamp(56px,15vh,76px) + 8px)}
+.equipment-tools{display:flex;gap:5px;position:absolute;right:max(16px,env(safe-area-inset-right));bottom:max(58px,calc(env(safe-area-inset-bottom) + 48px))}
+.equipment-tool{gap:5px;padding:0 8px;height:34px;font-size:10px;font-weight:800}
+button.equipment-tool{pointer-events:auto}
+.equipment-tool svg{width:16px;height:16px}
+.equipment-tool strong{color:var(--lime);font-variant-numeric:tabular-nums}
+.equipment-tool.ready{border-color:var(--lime);background:#214c43}
+.touch-mode .equipment-tools{right:max(23px,env(safe-area-inset-right));bottom:calc(max(49px,env(safe-area-inset-bottom) + 42px) + clamp(56px,15vh,76px) + 8px)}
 .touch-controls{display:none}
 .touch-mode .cover-touch,.touch-mode .touch-controls{display:flex}
 .touch-mode .cover-controls{display:none}
@@ -205,7 +207,7 @@ kbd{display:inline-flex;justify-content:center;align-items:center;min-height:24p
   .cover-actions{gap:3px;flex-wrap:wrap}.cover-actions .primary{padding:0 15px;min-height:50px}.cover-actions .subtle{padding:0 10px;font-size:13px}
   .hud{flex-wrap:wrap;left:8px;right:8px;gap:6px}.oxygen{width:100%;padding:6px 9px}.oxygen .hud-icon{width:24px;height:24px}.hud-actions{gap:4px}.hud-button{min-width:35px;height:36px}.indicator{min-width:46px;padding:4px 6px}.indicator strong{font-size:12px}.hud-label{font-size:8px}
   .toast-stack{top:105px}.game-footer{left:8px;right:8px;bottom:8px}.surface-tip{bottom:38px;max-width:80vw}.touch-controls{left:17px;right:17px;bottom:82px}
-  .touch-mode .mine-tool{right:17px;bottom:calc(90px + clamp(56px,15vh,76px))}
+  .touch-mode .equipment-tools{right:17px;bottom:calc(90px + clamp(56px,15vh,76px))}
   .boost-gauge{bottom:calc(90px + clamp(91px,23vh,124px))}
   .guide-list{grid-template-columns:1fr}.shop-list{gap:6px}.shop-row{gap:6px;padding:7px}.shop-row h3{font-size:12px}
 }

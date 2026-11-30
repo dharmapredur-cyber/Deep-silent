@@ -124,6 +124,39 @@ try {
   assert.equal(menu.top, menu.initialTop);
   assert(menu.hit && menu.top >= 4 && menu.bottom <= menu.height - 4, JSON.stringify(menu));
   await evaluate("document.getElementById('start').click()");
+  assert.equal(await evaluate("document.getElementById('boost-text').textContent"), '0,5 с');
+  assert.deepEqual(await evaluate("Array.from(document.querySelectorAll('.touch-actions button'), button => button.id)"),
+    ['attack', 'boost', 'knife']);
+  const shop = await evaluate(`(() => {
+    const dive = window.smokeDive;
+    dive.profile.xp = 430;
+    document.getElementById('shop').click();
+    for (const id of ['weapon', 'ammo', 'amulet']) document.querySelector('[data-buy="' + id + '"]').click();
+    document.getElementById('close').click();
+    return [dive.profile.xp, dive.profile.harpoons, dive.profile.amulets, document.getElementById('ammo-count').textContent];
+  })()`);
+  assert.deepEqual(shop, [0, 10, 1, '10']);
+  const wreck = await evaluate(`(() => {
+    const dive = window.smokeDive;
+    const { wreck, wreckDeck } = window.DepthWorld;
+    const { x, y } = wreck.ghostHome;
+    Object.assign(dive.player, { x: x - 50, y, vx: 0, vy: 0 });
+    Object.assign(dive.ghost, { x, y });
+    for (const predator of dive.predators) predator.dead = true;
+    dive.player.angle = 0;
+    dive.swingKnife(1, 0);
+    dive.shoot(1, 0);
+    dive.updateShots(.07);
+    const ghostUnaffected = dive.profile.ghostBackAt === 0 && dive.pendingXp === 0;
+    document.getElementById('repel').click();
+    const stock = dive.profile.amulets;
+    const wait = dive.ghostWait;
+    const loot = dive.treasures.filter(item => wreckDeck(item.x, item.y) && item.type >= 2).length;
+    dive.now += 20_000;
+    dive.updateGhost(1/60);
+    return [ghostUnaffected, dive.profile.harpoons, stock, wait, dive.ghostWait, dive.profile.ghostBackAt, loot];
+  })()`);
+  assert.deepEqual(wreck, [true, 9, 0, 20, 0, 0, 12]);
   const cues = await evaluate(`(() => {
     const dive = window.smokeDive;
     Object.assign(dive.player, { x: 382, y: 140, lives: 2, invulnerable: 0 });

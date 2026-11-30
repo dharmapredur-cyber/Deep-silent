@@ -562,6 +562,109 @@
     c.restore();
   }
 
+  function wreckInterior(c) {
+    const roof = W.wreck.decks[0].top;
+    line(c, '#443b3c', 14, [8460, roof], [8390, roof - 252]);
+    line(c, '#655148', 4, [8455, roof], [8387, roof - 248]);
+    line(c, '#483d3e', 9, [8284, roof - 183], [8542, roof - 203]);
+    line(c, '#434143', 2, [8284, roof - 183], [7950, roof], [8390, roof - 252], [8842, roof]);
+    path(c, '#39404a', p => {
+      p.moveTo(8290, roof - 179);
+      p.lineTo(8503, roof - 197);
+      p.quadraticCurveTo(8460, roof - 128, 8493, roof - 105);
+      p.lineTo(8440, roof - 131);
+      p.lineTo(8417, roof - 100);
+      p.lineTo(8382, roof - 128);
+      p.lineTo(8332, roof - 111);
+      p.quadraticCurveTo(8342, roof - 153, 8290, roof - 179);
+    });
+    for (const { left, right, top, bottom } of W.wreck.decks) {
+      const wall = c.createLinearGradient(0, top, 0, bottom);
+      wall.addColorStop(0, '#2b2939');
+      wall.addColorStop(.52, '#3c3240');
+      wall.addColorStop(1, '#272533');
+      c.fillStyle = wall;
+      c.fillRect(left, top, right - left, bottom - top);
+      for (let y = top + 20; y < bottom; y += 25) {
+        line(c, '#181e2d87', 2, [left, y], [right, y]);
+        line(c, '#b390711b', 1, [left, y + 3], [right, y + 3]);
+      }
+      for (let x = left + 86; x < right - 50; x += 176) {
+        line(c, '#161c2b80', 15, [x - 17, top], [x + 13, bottom]);
+        line(c, '#94725b49', 3, [x - 20, top], [x + 10, bottom]);
+        ellipse(c, x + 62, top + 95, 24, 27, -.1, '#766154');
+        ellipse(c, x + 62, top + 95, 19, 22, -.1, '#16384b');
+        ellipse(c, x + 59, top + 89, 13, 15, -.1, '#2b5361');
+        for (const offset of [-1, 1]) disc(c, x + 62, top + 95 + offset * 24, 2, '#b29a77');
+        polygon(c, '#594336', [x + 12, bottom - 84], [x + 48, bottom - 89], [x + 52, bottom - 31], [x + 9, bottom - 31]);
+        line(c, '#8b6c535e', 3, [x + 13, bottom - 80], [x + 45, bottom - 39]);
+      }
+    }
+  }
+
+  function wreckBeams(c) {
+    for (const [index, deck] of W.wreck.decks.entries()) {
+      const { left, right, top, bottom, hatch } = deck;
+      const beams = [[left, top, left, bottom], [left, bottom - 32, hatch ?? right, bottom - 32]];
+      const [breachTop, breachBottom] = W.wreck.breach;
+      if (index === W.wreck.decks.length - 1) {
+        beams.push([right - 32, top, right - 32, breachTop], [right - 32, breachBottom, right - 32, bottom]);
+        polygon(c, '#76604e', [right - 32, breachTop], [right - 6, breachTop], [right - 23, breachTop + 16]);
+        polygon(c, '#76604e', [right - 32, breachBottom], [right - 30, breachBottom - 19], [right - 8, breachBottom]);
+      } else beams.push([right - 32, top, right - 32, bottom]);
+      if (hatch !== undefined) beams.push([hatch + W.wreck.hatchWidth, bottom - 32, right, bottom - 32]);
+      if (index === 0) beams.push([left, top, W.wreck.entry, top], [W.wreck.entry + W.wreck.hatchWidth, top, right, top]);
+      for (const [x, y, toX, toY] of beams) {
+        c.fillStyle = '#594638';
+        c.fillRect(x, y, Math.max(32, toX - x), Math.max(32, toY - y));
+        const horizontal = y === toY;
+        const inset = horizontal ? [0, 5] : [5, 0];
+        line(c, '#a07c60', 2.5, [x + inset[0], y + inset[1]], [toX + inset[0], toY + inset[1]]);
+        const length = Math.hypot(toX - x, toY - y);
+        for (let distance = 22; distance < length; distance += 59) {
+          const position = distance / length;
+          const bx = W.mix(x, toX, position) + (horizontal ? 0 : 17);
+          const by = W.mix(y, toY, position) + (horizontal ? 17 : 0);
+          disc(c, bx, by, 3, '#241f29');
+          disc(c, bx - 1, by - 1, 1, '#b2926e');
+        }
+      }
+    }
+  }
+
+  function ghost(c, obj, time) {
+    c.save();
+    c.translate(obj.x, obj.y + Math.sin(time * 3.5) * 4);
+    c.scale(obj.face, 1);
+    glow(c, 0, 3, 82, '137,245,228', .43);
+    const drift = Math.sin(time * 4.2) * 10;
+    const veil = c.createLinearGradient(0, -32, -12, 58);
+    veil.addColorStop(0, '#d2fbf3ed');
+    veil.addColorStop(.45, '#90edd4c7');
+    veil.addColorStop(1, '#60c3c300');
+    path(c, veil, p => {
+      p.moveTo(-22, 19);
+      p.quadraticCurveTo(-17, 5, -14, -13);
+      p.bezierCurveTo(-14, -39, 16, -43, 22, -17);
+      p.quadraticCurveTo(29, -2, 17, 15);
+      p.quadraticCurveTo(27, 34, 16 + drift, 49);
+      p.quadraticCurveTo(9 + drift, 26, -2 + drift, 55);
+      p.quadraticCurveTo(-9, 33, -26 + drift, 50);
+      p.quadraticCurveTo(-23, 35, -22, 19);
+    });
+    line(c, '#a5f6df89', 3, [-10, -3], [-24, 9], [-38, 9 + drift * .65]);
+    line(c, '#a5f6dfb3', 4, [18, -4], [29, 5], [44, drift * .55 - 5]);
+    ellipse(c, 3, -15, 12, 14, -.1, '#275456ce');
+    ellipse(c, -2, -16, 2.7, 3.3, 0, '#ebfff4');
+    ellipse(c, 9, -17, 2.8, 3.5, 0, '#ebfff4');
+    ellipse(c, 4, -9, 3.6, 2.4, .1, '#102f43');
+    for (let i = 0; i < 6; i++) {
+      const phase = (time * .7 + i * .17) % 1;
+      disc(c, -31 - phase * 37, 19 + Math.sin(i * 2.4 + time) * 25, 3.6 - phase * 2, rgba('137,242,221', (1 - phase) * .51));
+    }
+    c.restore();
+  }
+
   const school = [
     [470, 112, 9], [1010, 94, 12], [1440, 317, 13], [2140, 211, 9], [2470, 430, 13],
     [2900, 813, 6], [3435, 610, 12], [3670, 885, 11], [3045, 1390, 10], [2524, 1665, 7],
@@ -617,11 +720,14 @@
       c.fillRect(left - 1, top - 1, dw + 2, dh + 2);
 
       this.environment(c, left, top, right, bottom, time);
+      const wreckVisible = visible(8440, 2650, 600);
+      if (wreckVisible) wreckInterior(c);
       for (let j = Math.max(0, Math.floor(top / chunkSize)); j < Math.min(Math.ceil(W.height / chunkSize), Math.ceil(bottom / chunkSize)); j++) {
         for (let i = Math.max(0, Math.floor(left / chunkSize)); i < Math.min(Math.ceil(W.width / chunkSize), Math.ceil(right / chunkSize)); i++) {
           c.drawImage(chunk(i, j), i * chunkSize, j * chunkSize);
         }
       }
+      if (wreckVisible) wreckBeams(c);
 
       if (visible(W.spawn.x, 0, 160)) boat(c, time);
       if (dive.atSurface) splash(c, p.x, 1, time);
@@ -637,6 +743,7 @@
         for (const obj of nearbyPredators) animal(c, obj, time);
         c.restore();
       }
+      if (!dive.ghostWait && visible(dive.ghost.x, dive.ghost.y, 95)) ghost(c, dive.ghost, time);
       for (const shot of dive.shots) {
         c.save();
         c.translate(shot.x, shot.y);
@@ -788,8 +895,9 @@
       c.lineJoin = 'round';
       c.font = '700 136px Manrope, sans-serif';
       for (const zone of W.zones) {
-        c.strokeText(zone.name, zone.x, zone.y);
-        c.fillText(zone.name, zone.x, zone.y);
+        const label = zone.mapName ?? zone.name;
+        c.strokeText(label, zone.x, zone.y);
+        c.fillText(label, zone.x, zone.y);
       }
       for (const obj of dive.predators) {
         const electric = W.predatorTypes[obj.type].electric;

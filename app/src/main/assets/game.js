@@ -2,7 +2,7 @@
   'use strict';
 
   const W = window.DepthWorld;
-  const { Dive, upgrades, mineKitCost } = window.DepthSimulation;
+  const { Dive, upgrades, consumables } = window.DepthSimulation;
   const byId = id => document.getElementById(id);
   const decimal = value => String(value).replace('.', ',');
   const seconds = value => decimal(value) + ' с';
@@ -19,6 +19,7 @@
     knife: '<path d="m4 20 5-5m-2-2 4 4m-1-3 2.5-6L21 3l-3 8.5L12 16"/>',
     shield: '<path d="M12 21c-3-1.6-7-4.3-7-8.7V6l7-3 7 3v6.3c0 4.4-4 7.1-7 8.7Z"/><path d="m13 7-3 5h4l-3 5"/>',
     kit: '<rect x="3" y="8" width="18" height="12" rx="2"/><path d="M8 8V5h8v3M3 13h18m-11-2v4m4-4v4"/>',
+    amulet: '<path d="m12 5 6 6-6 10-6-10 6-6Zm0 0V2m-6 9h12m-6 10V7"/>',
     map: '<path d="m3 6 6-2 6 2 6-2v14l-6 2-6-2-6 2zM9 4v14m6-12v14"/>',
     gear: '<path d="M4 7h16M4 12h16M4 17h16"/><path d="M8 5v4m8 1v4m-5 1v4" stroke-width="3"/>',
     pause: '<path d="M9 5v14m6-14v14" stroke-width="2.3"/>',
@@ -153,8 +154,11 @@
     const current = Math.ceil(p.air);
     const lives = dive.value('life');
     const low = p.air < 7;
-    const ready = dive.canBuyKit || upgrades.some(upgrade => dive.upgradeOffer(upgrade).canBuy);
+    const ready = consumables.some(item => dive.canBuyConsumable(item))
+      || upgrades.some(upgrade => dive.upgradeOffer(upgrade).canBuy);
     const nearMine = Boolean(dive.nearbyMine());
+    const { harpoons, kits, amulets } = dive.profile;
+    const { insideWreck, ghostWithinReach, ghostWait } = dive;
     const preparing = dive.atSurface && dive.breathTime > 0;
     const boostCapacity = dive.value('boostDuration');
     const boostRatio = W.clamp(p.boostCharge / boostCapacity, 0, 1);
@@ -166,8 +170,8 @@
     byId('edge-signal').style.opacity = Math.max(dive.impact * .70, low ? .14 + Math.sin(dive.phase * 6) * .055 : 0);
     const key = [
       current, maximum, dive.meters, dive.profile.xp, p.lives, lives, dive.activeZone.id,
-      dive.pendingXp, ready, dive.atSurface, low, dive.value('weapon'), dive.profile.kits, nearMine, preparing,
-      boostCapacity, boostSeconds, boostWait,
+      dive.pendingXp, ready, dive.atSurface, low, dive.value('weapon'), kits, nearMine, preparing,
+      boostCapacity, boostSeconds, boostWait, harpoons, amulets, insideWreck, ghostWithinReach, ghostWait,
     ].join(',');
     if (previousUi === key) return;
     previousUi = key;
@@ -198,20 +202,29 @@
     byId('bag-text').textContent = dive.pendingXp + ' ОП к зачислению';
     byId('bag').classList.toggle('loaded', dive.pendingXp > 0);
     byId('shop').classList.toggle('ready', ready);
-    byId('attack').classList.toggle('locked', dive.value('weapon') === 0);
-    byId('kit-count').textContent = dive.profile.kits;
-    byId('defuse').classList.toggle('ready', nearMine && dive.profile.kits > 0);
-    byId('defuse').setAttribute('aria-label', 'Обезвредить мину. Наборов ' + dive.profile.kits);
+    byId('attack').classList.toggle('locked', dive.value('weapon') === 0 || harpoons === 0);
+    byId('ammo-count').textContent = harpoons;
+    byId('ammo-stock').setAttribute('aria-label', 'Гарпунов в запасе ' + harpoons);
+    byId('kit-count').textContent = kits;
+    byId('defuse').classList.toggle('ready', nearMine && kits > 0);
+    byId('defuse').setAttribute('aria-label', 'Обезвредить мину. Наборов ' + kits);
+    byId('amulet-count').textContent = amulets;
+    byId('repel').hidden = !insideWreck;
+    byId('repel').classList.toggle('ready', ghostWithinReach && amulets > 0);
+    byId('repel').setAttribute('aria-label', 'Отогнать призрака. Амулетов ' + amulets);
     let tip = '';
     if (dive.atSurface) {
       if (preparing) tip = 'Вдох перед нырком';
       else if (current < maximum) tip = 'На поверхности · кислород восстанавливается';
-      else if (ready) tip = 'Доступно улучшение снаряжения';
+      else if (ready) tip = 'Доступны покупки снаряжения';
       else if (dive.profile.haul.length === 0) {
         if (inTiltMode()) tip = 'Наклони смартфон вниз, чтобы нырнуть';
         else tip = touchMode ? 'Джойстик вниз, чтобы нырнуть' : 'S или ↓, чтобы нырнуть';
       }
-    } else if (nearMine && dive.profile.kits > 0) tip = touchMode ? 'Нажми «Наборы», чтобы обезвредить мину' : 'Нажми R, чтобы обезвредить мину';
+    } else if (insideWreck && ghostWait) tip = 'Призрак вернётся через ' + seconds(ghostWait);
+    else if (ghostWithinReach && amulets > 0) tip = touchMode ? 'Нажми «Амулет», чтобы отогнать призрака'
+      : 'Нажми T, чтобы отогнать призрака';
+    else if (nearMine && kits > 0) tip = touchMode ? 'Нажми «Наборы», чтобы обезвредить мину' : 'Нажми R, чтобы обезвредить мину';
     else if (dive.pendingXp > 0) tip = 'Всплыви, чтобы получить ОП';
     byId('tip').textContent = tip;
   }
@@ -277,11 +290,13 @@
           + (maxed ? '' : ' → ' + seconds(item.values[level + 1]));
       } else description.textContent = item.copy;
     }
-    const kit = panelContent.querySelector('[data-upgrade="kit"]');
-    kit.querySelector('.shop-level').textContent = 'В запасе · ' + dive.profile.kits;
-    kit.querySelector('button').disabled = !dive.canBuyKit;
-    const missing = mineKitCost - dive.profile.xp;
-    kit.querySelector('.shop-shortfall').textContent = dive.atSurface && missing > 0 ? 'Не хватает ' + missing + ' ОП' : '';
+    for (const item of consumables) {
+      const row = panelContent.querySelector('[data-consumable="' + item.id + '"]');
+      row.querySelector('.shop-level').textContent = 'В запасе · ' + dive.profile[item.stock];
+      row.querySelector('button').disabled = !dive.canBuyConsumable(item);
+      const missing = item.cost - dive.profile.xp;
+      row.querySelector('.shop-shortfall').textContent = dive.atSurface && missing > 0 ? 'Не хватает ' + missing + ' ОП' : '';
+    }
   }
 
   function renderPanel() {
@@ -297,10 +312,12 @@
           ['Гарпун', '<kbd>Space</kbd>'],
           ['Нож', '<kbd>F</kbd>'],
           ['Обезвредить мину', '<kbd>R</kbd>'],
+          ['Отогнать призрака', '<kbd>T</kbd>'],
           ['Карта и снаряжение', '<kbd>M</kbd><kbd>E</kbd>'],
         ].map(([label, keys]) => '<div class="guide-line"><span>' + label + '</span><span class="guide-keys">' + keys + '</span></div>').join('') + '</div>'
-        + '<p>Нож есть с начала игры. На поверхности можно улучшить нож и купить гарпун. Для атаки повернись к хищнику движением дайвера.</p>'
+        + '<p>Нож есть с начала игры. На поверхности можно купить гарпуномёт и гарпуны по 10 штук за 100 ОП. На каждый выстрел расходуется один гарпун.</p>'
         + '<p>Подплыви к мине и нажми «Наборы» или R. На одну мину уходит один набор. Чем крупнее электроскат, тем выше уровень защиты костюма нужен.</p>'
+        + '<p>Одноразовый амулет за 200 ОП отгоняет призрака затонувшего корабля на 20 секунд. Подплыви к призраку и нажми «Амулет» или T.</p>'
         + '<p>Гибель дайвера сбрасывает опыт, покупки и находки экспедиции.</p>'
         + '<div class="panel-actions"><button class="primary" data-action="' + (started ? 'pause' : 'start') + '">' + (started ? 'Назад в меню паузы' : 'Погрузиться') + '</button></div>';
     } else if (panelType === 'pause') {
@@ -332,11 +349,13 @@
           + '<div class="shop-progress"><span class="shop-level"></span><div class="levels" aria-hidden="true">'
           + '<i></i>'.repeat(item.costs.length + (item.firstLevel || 0)) + '</div></div><div class="shop-purchase"><button type="button" data-buy="'
           + item.id + '"></button><span class="shop-shortfall"></span></div></div></article>'
-        ).join('') + '<article class="shop-row" data-upgrade="kit"><span class="shop-symbol">' + icon('kit')
-        + '</span><div class="shop-details"><h3>Набор для мин</h3><p>Обезвреживает одну мину.</p>'
-        + '<div class="shop-progress"><span class="shop-level"></span></div><div class="shop-purchase">'
-        + '<button type="button" data-buy="kit" aria-label="Купить набор для мин">Купить · ' + mineKitCost
-        + ' ОП</button><span class="shop-shortfall"></span></div></div></article></div>';
+        ).join('') + consumables.map(item =>
+          '<article class="shop-row" data-consumable="' + item.id + '"><span class="shop-symbol">' + icon(item.icon)
+          + '</span><div class="shop-details"><h3>' + item.name + '</h3><p>' + item.copy + '</p>'
+          + '<div class="shop-progress"><span class="shop-level"></span></div><div class="shop-purchase">'
+          + '<button type="button" data-buy="' + item.id + '" aria-label="Купить · ' + item.name + ' · ' + item.cost
+          + ' ОП">Купить · ' + item.cost + ' ОП</button><span class="shop-shortfall"></span></div></div></article>'
+        ).join('') + '</div>';
       updateShop();
     } else if (panelType === 'map') {
       title.textContent = 'Карта океана';
@@ -497,6 +516,7 @@
     if (!event.repeat && event.code === 'KeyM') showPanel('map');
     if (!event.repeat && event.code === 'KeyE') showPanel('shop');
     if (!event.repeat && event.code === 'KeyR') dive.defuseMine();
+    if (!event.repeat && event.code === 'KeyT') dive.repelGhost();
   });
   document.addEventListener('keyup', event => pressed.delete(event.code));
   window.addEventListener('blur', resetControls);
@@ -531,7 +551,7 @@
     }
     else if (button.dataset.action) action(button.dataset.action);
     else if (panelType === 'shop' && button.dataset.buy) {
-      if (button.dataset.buy === 'kit' ? dive.buyKit() : dive.buy(button.dataset.buy)) {
+      if (dive.buy(button.dataset.buy)) {
         updateShop();
         updateHud();
         if (button.disabled && document.activeElement === button) panel.focus({ preventScroll: true });
@@ -543,6 +563,7 @@
   }
   byId('start').addEventListener('click', start);
   byId('defuse').addEventListener('click', () => { if (started && !panelType) dive.defuseMine(); });
+  byId('repel').addEventListener('click', () => { if (started && !panelType) dive.repelGhost(); });
   byId('close').addEventListener('click', hidePanel);
   modal.addEventListener('click', event => { if (event.target === modal && panelType !== 'end') hidePanel(); });
 

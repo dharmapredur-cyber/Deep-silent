@@ -2,7 +2,8 @@
   'use strict';
 
   const tile = 32;
-  const cols = 224;
+  const reefCols = 224;
+  const cols = 282;
   const rows = 110;
   const width = cols * tile;
   const height = rows * tile;
@@ -17,7 +18,28 @@
     [4400, 690], [4670, 980], [4880, 1120], [5020, 1570], [5160, 2200],
     [5350, 2830], [5540, 3030], [5730, 2910], [5940, 2590], [6100, 2150],
     [6280, 1590], [6430, 1320], [6630, 1450], [6800, 1120], [6990, 920], [7168, 760],
+    [7310, 1000], [7490, 1500], [7670, 2350], [7840, 3240], [8090, 3350],
+    [8450, 3350], [8750, 3300], [9024, 2990],
   ];
+
+  const wreck = {
+    name: 'Старый затонувший корабль',
+    hatchWidth: 160,
+    entry: 8096,
+    breach: [3008, 3136],
+    ghostHome: { x: 8496, y: 2848 },
+    decks: [
+      { left: 7904, right: 8960, top: 2496, bottom: 2720, hatch: 8640, loot: [2, 3, 2, 3], guards: [1] },
+      { left: 7968, right: 8896, top: 2720, bottom: 2944, hatch: 8096, loot: [2, 3, 3, 4], guards: [2, 3] },
+      { left: 8032, right: 8832, top: 2944, bottom: 3200, loot: [3, 4, 3, 4], guards: [2, 3] },
+    ],
+  };
+  function wreckDeck(x, y) {
+    return wreck.decks.find(deck => x >= deck.left && x < deck.right && y >= deck.top && y < deck.bottom);
+  }
+  function inHatch(x, hatch) {
+    return x >= hatch && x < hatch + wreck.hatchWidth;
+  }
 
   const passages = [
     [94, [[1344, 526], [1350, 720], [1180, 860], [930, 860], [804, 940], [636, 1060]]],
@@ -91,6 +113,17 @@
     return ((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2;
   }
   function rock(x, y) {
+    const deck = wreckDeck(x, y);
+    if (deck) {
+      if (y < wreck.decks[0].top + tile) return !inHatch(x, wreck.entry);
+      if (y >= deck.bottom - tile) return !inHatch(x, deck.hatch);
+      if (x < deck.left + tile) return true;
+      if (x >= deck.right - tile) {
+        const [start, end] = wreck.breach;
+        return y < start || y >= end;
+      }
+      return false;
+    }
     const ripple = 11 * Math.sin(x * .026 + y * .018) + 8 * Math.cos(x * .049 - y * .031);
     if (y < seaFloor(x) + ripple) return islands.some(room => ellipse(x, y, room) < 1 + ripple / 85);
     if (rooms.some(room => ellipse(x, y, room) < 1 + ripple / 105)) return false;
@@ -194,8 +227,10 @@
     { id: 'shelf', name: 'Восточный шельф', x: 5520, y: 645 },
     { id: 'storm', name: 'Грозовой желоб', x: 5550, y: 2490 },
     { id: 'vault', name: 'Хранилище приливов', x: 6130, y: 3400 },
+    { id: 'wreck', name: wreck.name, mapName: 'Старый корабль', x: 8400, y: 2330 },
   ];
   function zone(x, y) {
+    if (x >= 7840 && y >= 2320) return zones[8];
     if (x > 4140) {
       if (y >= 2670) return zones[7];
       return y > 1660 ? zones[6] : zones[5];
@@ -224,11 +259,11 @@
     return (a.x - b.x) ** 2 + (a.y - b.y) ** 2;
   }
 
-  // Flood from the sea surface so the generator never places a reward in an isolated pocket.
+  // Keep the original placement area so older expeditions keep their generated locations.
   function findPlacementPoints() {
-    const distances = new Int16Array(cols * rows).fill(-1);
+    const distances = new Int16Array(reefCols * rows).fill(-1);
     const queue = [];
-    for (let i = 0; i < cols; i++) {
+    for (let i = 0; i < reefCols; i++) {
       if (cell(i, 0)) continue;
       distances[i] = 0;
       queue.push(i);
@@ -236,19 +271,19 @@
     const points = [];
     for (let head = 0; head < queue.length; head++) {
       const index = queue[head];
-      const i = index % cols;
-      const j = Math.floor(index / cols);
+      const i = index % reefCols;
+      const j = Math.floor(index / reefCols);
       const x = (i + .5) * tile;
       const y = (j + .5) * tile;
       const distance = distances[index];
       if (distance > 175) continue;
-      if (y >= 60 && x >= 35 && x <= width - 35
+      if (y >= 60 && x >= 35 && x <= reefCols * tile - 35
         && !mineSites.some(([mx, my]) => (mx - x) ** 2 + (my - y) ** 2 < 65 ** 2)) {
         points.push({ x, y, band: depthBand(y), fitsPredator: fits(x, y, 17) });
       }
       for (const [nx, ny] of [[i-1, j], [i+1, j], [i, j-1], [i, j+1]]) {
-        if (ny < 0 || cell(nx, ny)) continue;
-        const next = ny * cols + nx;
+        if (ny < 0 || nx >= reefCols || cell(nx, ny)) continue;
+        const next = ny * reefCols + nx;
         if (distances[next] !== -1) continue;
         distances[next] = distance + 1;
         queue.push(next);
@@ -348,11 +383,22 @@
       predators[id] = { x: point.x, y: point.y, type, active };
       if (active) predatorLocations.push(point);
     }
+    for (const deck of wreck.decks) {
+      const types = [...deck.loot, ...deck.guards];
+      const slotWidth = (deck.right - deck.left - 4 * tile) / types.length;
+      types.forEach((type, index) => {
+        const x = deck.left + 2 * tile + (index + .23 + random() * .54) * slotWidth;
+        const y = deck.top + 2 * tile + random() * (deck.bottom - deck.top - 4 * tile);
+        if (index < deck.loot.length) treasures.push({ id: treasures.length, x, y, type });
+        else predators.push({ x, y, type, active: true });
+      });
+    }
     return { treasures, predators };
   }
 
   window.DepthWorld = {
     tile, cols, rows, width, height, spawn, clamp, mix, seed, terrain, cell, solid,
     fits, lineClear, treasureTypes, mineSites, predatorTypes, zones, zone, renewsAt, generateLayout, layoutVersion,
+    wreck, wreckDeck,
   };
 })();
