@@ -221,9 +221,59 @@ try {
     usedKit: true, hidden: [false, false, false, false], stillHidden: [false, false, false, false],
     visible: [true, true, true, true], heldUntilSurfacing: true, banked: true, restoredAtHome: true,
   });
+  const lifeRecovery = await evaluate(`(() => {
+    const clock = Date.now;
+    const start = clock();
+    let now = start;
+    Date.now = () => now;
+    try {
+      const Dive = Object.getPrototypeOf(window.DepthSimulation.Dive);
+      const dive = new Dive(() => {}, () => {});
+      const input = { x: 0, y: 0 };
+      dive.profile.xp = 1200;
+      dive.buy('life');
+      const afterPurchase = [dive.player.lives, dive.value('life')];
+      now = start + 119_999;
+      dive.step(1/60, input);
+      const beforeFirstRecovery = dive.player.lives;
+      now++;
+      dive.step(1/60, input);
+      const firstRecovery = dive.player.lives;
+      dive.damage(2, 'Test hit');
+      const firstDeadline = dive.profile.nextLifeAt;
+      now = start + 170_000;
+      dive.step(1/60, input);
+      dive.damage(1, 'Blocked hit');
+      const blockedHitIgnored = dive.player.lives === 2 && dive.profile.nextLifeAt === firstDeadline;
+      dive.player.invulnerable = 0;
+      dive.damage(1, 'Second hit');
+      now = start + 240_000;
+      dive.step(1/60, input);
+      dive.buy('life');
+      const woundedPurchase = [dive.player.lives, dive.value('life')];
+      now = start + 289_999;
+      const reloadLives = () => new Dive(() => {}, () => {}).player.lives;
+      const beforeResetDeadline = reloadLives();
+      now++;
+      const afterResetDeadline = reloadLives();
+      now += 240_000;
+      const offlineRecovery = reloadLives();
+      now += 480_000;
+      const atCap = reloadLives();
+      return { afterPurchase, beforeFirstRecovery, firstRecovery, blockedHitIgnored, woundedPurchase,
+        beforeResetDeadline, afterResetDeadline, offlineRecovery, atCap };
+    } finally {
+      Date.now = clock;
+    }
+  })()`);
+  assert.deepEqual(lifeRecovery, {
+    afterPurchase: [3, 4], beforeFirstRecovery: 3, firstRecovery: 4, blockedHitIgnored: true,
+    woundedPurchase: [1, 5], beforeResetDeadline: 1, afterResetDeadline: 2, offlineRecovery: 4, atCap: 5,
+  });
   console.log('Android accepted both SoundPool recordings and mute. Gameplay emitted both cues.');
   console.log('Start button is tappable in the Android WebView at', menu.width + '×' + menu.height);
   console.log('Treasure, wreck guard, exploded mine and disarmed mine recover after 180 seconds, including after reload.');
+  console.log('Lives recover one at a time every 120 seconds without damage, up to the purchased cap.');
 } finally {
   socket.close();
   adb('forward', '--remove', 'tcp:' + port);

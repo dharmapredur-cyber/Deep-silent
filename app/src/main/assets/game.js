@@ -278,7 +278,9 @@
       row.querySelector('.shop-shortfall').textContent = shortfall ? 'Не хватает ' + shortfall + ' ОП' : '';
       const description = row.querySelector('.shop-description');
       if (item.id === 'air' && !maxed) description.textContent = 'Следующий запас · ' + item.values[level + 1] + ' с';
-      else if (item.id === 'insulation' && !maxed) {
+      else if (item.id === 'life') {
+        description.textContent = 'Предел жизней · ' + item.values[level] + (maxed ? '' : ' → ' + item.values[level + 1]);
+      } else if (item.id === 'insulation' && !maxed) {
         description.textContent = 'Следующий уровень · защита от ' + ['малых', 'пятнистых', 'гигантских'][level] + ' скатов';
       } else if (item.id === 'knife') {
         const next = maxed ? level : level + 1;
@@ -319,7 +321,7 @@
         + '<p>Подплыви к мине и нажми «Наборы» или R. На одну мину уходит один набор. Чем крупнее электроскат, тем выше уровень защиты костюма нужен.</p>'
         + '<p>Одноразовый амулет за 200 ОП отгоняет призрака затонувшего корабля на 20 секунд. Подплыви к призраку и нажми «Амулет» или T.</p>'
         + '<p>Хищники, сокровища и мины возвращаются на свои места через три минуты.</p>'
-        + '<p>Гибель дайвера сбрасывает опыт, покупки и находки экспедиции.</p>'
+        + '<p>За каждые две минуты без урона восстанавливается одна жизнь. Покупки повышают предел жизней. Гибель дайвера сбрасывает опыт, покупки и находки экспедиции.</p>'
         + '<div class="panel-actions"><button class="primary" data-action="' + (started ? 'pause' : 'start') + '">' + (started ? 'Назад в меню паузы' : 'Погрузиться') + '</button></div>';
     } else if (panelType === 'pause') {
       title.textContent = 'Пауза';

@@ -12,10 +12,11 @@
   const breathDuration = .82;
   const shieldDuration = .68;
   const recoveryDelay = 180_000;
+  const lifeRecoveryDelay = 120_000;
   const upgrades = [
     { id: 'air', icon: 'air', name: 'Запас воздуха', costs: [85, 175, 315], values: [28, 36, 46, 58], copy: 'Больше времени на глубине.' },
     { id: 'speed', icon: 'bolt', name: 'Скорость', costs: [100, 215, 340], values: [218, 248, 279, 313], copy: 'Быстрее гребок и рывок.' },
-    { id: 'life', icon: 'heart', name: 'Запас жизней', costs: [135, 275, 420], values: [3, 4, 5, 6], copy: 'Помогает пережить столкновения.' },
+    { id: 'life', icon: 'heart', name: 'Запас жизней', costs: [135, 275, 420], values: [3, 4, 5, 6] },
     { id: 'weapon', icon: 'spear', name: 'Гарпуномёт', costs: [130, 280, 440], values: [0, 1, 2, 3], copy: 'Больше урона на расстоянии. Гарпуны продаются отдельно.' },
     { id: 'knife', icon: 'knife', name: 'Нож', firstLevel: 1, costs: [95, 215, 350], values: [1, 1.5, 2, 3], reaches: knifeReaches },
     { id: 'insulation', icon: 'shield', name: 'Электрозащита', costs: [150, 270, 420], values: [0, 1, 2, 3], copy: 'Костюм защищает от разрядов скатов.' },
@@ -51,9 +52,15 @@
     const sameLayout = saved.layoutVersion === W.layoutVersion && Number.isSafeInteger(saved.worldSeed);
     const haul = sameLayout ? savedIds(saved.haul, layout.treasures) : [];
     const time = Date.now();
+    const maxLives = upgrades.find(item => item.id === 'life').values[levels.life];
+    const lives = Number.isSafeInteger(saved.lives) ? W.clamp(saved.lives, 1, maxLives) : maxLives;
+    const nextLifeAt = Number.isFinite(saved.nextLifeAt) && saved.nextLifeAt > 0
+      ? saved.nextLifeAt : time + lifeRecoveryDelay;
     const profile = {
       xp: Math.max(0, Math.floor(Number(saved.xp) || 0)),
       levels,
+      lives,
+      nextLifeAt: lives < maxLives ? nextLifeAt : 0,
       haul,
       treasureRecovery: sameLayout ? activeRecovery(layout.treasures, saved.treasureRecovery, time) : {},
       predatorRecovery: sameLayout ? activeRecovery(layout.predators, saved.predatorRecovery, time) : {},
@@ -118,8 +125,9 @@
       this.expeditionEnded = false;
       this.player = {
         x: W.spawn.x, y: W.spawn.y, vx: 0, vy: 0, angle: .18, face: 1,
-        lives: this.value('life'), air: this.value('air'), boostCharge: this.value('boostDuration'), invulnerable: 0,
+        lives: this.profile.lives, air: this.value('air'), boostCharge: this.value('boostDuration'), invulnerable: 0,
       };
+      this.recoverLives(this.now);
       this.haul = new Set();
       this.pendingXp = 0;
       this.effects = [];
@@ -144,6 +152,17 @@
 
     respawn() {
       if (this.player.lives === 0) this.resetExpedition();
+    }
+
+    recoverLives(time) {
+      const deadline = this.profile.nextLifeAt;
+      if (!deadline || time < deadline) return;
+      const maxLives = this.value('life');
+      const due = 1 + Math.floor((time - deadline) / lifeRecoveryDelay);
+      this.player.lives = Math.min(maxLives, this.player.lives + due);
+      this.profile.lives = this.player.lives;
+      this.profile.nextLifeAt = this.player.lives < maxLives ? deadline + due * lifeRecoveryDelay : 0;
+      this.save();
     }
 
     updateBoost(dt, requested) {
@@ -263,10 +282,14 @@
       if (!item) return false;
       const { level, cost, canBuy } = this.upgradeOffer(item);
       if (!canBuy) return false;
+      if (id === 'life') {
+        const time = Date.now();
+        this.recoverLives(time);
+        if (!this.profile.nextLifeAt) this.profile.nextLifeAt = time + lifeRecoveryDelay;
+      }
       this.profile.levels[id] = level + 1;
       this.profile.xp -= cost;
       if (id === 'air') this.player.air += item.values[level + 1] - item.values[level];
-      if (id === 'life') this.player.lives++;
       if (id === 'boostDuration') this.player.boostCharge *= item.values[level + 1] / item.values[level];
       this.save();
       this.announce('upgrade', item.name + ' · уровень ' + (level + 1 + (item.firstLevel || 0)));
@@ -303,12 +326,18 @@
 
     damage(amount, source, cue = 'damage') {
       const p = this.player;
-      if (p.invulnerable > 0) return;
+      if (this.expeditionEnded || p.invulnerable > 0 || amount <= 0) return;
       p.lives = Math.max(0, p.lives - amount);
       p.invulnerable = 1.35;
       this.impact = .65;
       this.announce(cue, source);
-      if (p.lives === 0) this.finish(source);
+      if (p.lives === 0) {
+        this.finish(source);
+        return;
+      }
+      this.profile.lives = p.lives;
+      this.profile.nextLifeAt = this.now + lifeRecoveryDelay;
+      this.save();
     }
 
     move(body, dx, dy, radius) {
@@ -405,6 +434,7 @@
     step(dt, controls) {
       if (this.expeditionEnded) return;
       this.now = Date.now();
+      this.recoverLives(this.now);
       this.phase += dt;
       const p = this.player;
       const { x, y, boost, attack, knife } = controls;
