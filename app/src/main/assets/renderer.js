@@ -899,18 +899,20 @@
         c.strokeText(label, zone.x, zone.y);
         c.fillText(label, zone.x, zone.y);
       }
+      for (const item of dive.treasures) {
+        if (!dive.treasureAvailable(item)) continue;
+        disc(c, item.x, item.y, item.type === 4 ? 24 : 15, W.treasureTypes[item.type].color);
+      }
       for (const obj of dive.predators) {
         const electric = W.predatorTypes[obj.type].electric;
         if (obj.dead || !electric) continue;
         c.beginPath();
         c.arc(obj.x, obj.y, electric.radius, 0, tau);
-        c.strokeStyle = '#7c9ebc';
-        c.lineWidth = 6;
+        c.strokeStyle = '#8befea';
+        c.lineWidth = 10;
         c.stroke();
-      }
-      for (const item of dive.treasures) {
-        if (!dive.treasureAvailable(item)) continue;
-        disc(c, item.x, item.y, item.type === 4 ? 24 : 15, W.treasureTypes[item.type].color);
+        disc(c, obj.x, obj.y, 40, '#102530');
+        disc(c, obj.x, obj.y, 30, '#8befea');
       }
       c.strokeStyle = '#dff6a5';
       c.lineWidth = 6;

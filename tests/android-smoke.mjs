@@ -127,6 +127,26 @@ try {
   assert.equal(await evaluate("document.getElementById('boost-text').textContent"), '0,5 с');
   assert.deepEqual(await evaluate("Array.from(document.querySelectorAll('.touch-actions button'), button => button.id)"),
     ['attack', 'boost', 'knife']);
+  const rays = await evaluate(`(() => {
+    const { predatorTypes, width, zone } = window.DepthWorld;
+    const dive = window.smokeDive;
+    document.getElementById('map').click();
+    const canvas = document.getElementById('map-canvas');
+    const context = canvas.getContext('2d');
+    const scale = canvas.width / width;
+    const habitats = [[1, 'shelf', 63, 79], [2, 'storm', 97, 109]];
+    const markers = habitats.map(([level, region, minDepth, maxDepth]) => {
+      const ray = dive.predators.find(fish => {
+        const depth = Math.round(fish.y / 18);
+        return !fish.dead && predatorTypes[fish.type].electric?.level === level
+          && zone(fish.x, fish.y).id === region && depth >= minDepth && depth <= maxDepth;
+      });
+      return ray && [...context.getImageData(Math.floor(ray.x * scale), Math.floor(ray.y * scale), 1, 1).data];
+    });
+    document.getElementById('close').click();
+    return markers;
+  })()`);
+  assert.deepEqual(rays, [[139, 239, 234, 255], [139, 239, 234, 255]]);
   const shop = await evaluate(`(() => {
     const dive = window.smokeDive;
     dive.profile.xp = 430;
@@ -180,7 +200,7 @@ try {
       const dive = new Dive(() => {}, () => {});
       const { wreckDeck, predatorTypes } = window.DepthWorld;
       const treasure = dive.treasures.find(item => item.type === 4 && wreckDeck(item.x, item.y));
-      const guard = dive.predators.at(-1);
+      const guard = dive.predators.find(fish => wreckDeck(fish.homeX, fish.homeY));
       const [exploded, defused] = dive.mines;
       const input = { x: 0, y: 0 };
       const moveTo = ({ x, y }) => Object.assign(dive.player, { x, y, invulnerable: 10 });
@@ -274,6 +294,7 @@ try {
   console.log('Start button is tappable in the Android WebView at', menu.width + '×' + menu.height);
   console.log('Treasure, wreck guard, exploded mine and disarmed mine recover after 180 seconds, including after reload.');
   console.log('Lives recover one at a time every 120 seconds without damage, up to the purchased cap.');
+  console.log('The two accessible ray patrols appear as turquoise markers on the map.');
 } finally {
   socket.close();
   adb('forward', '--remove', 'tcp:' + port);

@@ -245,6 +245,10 @@
   const treasureWeights = [[78, 19, 2.6, .4], [37, 51, 10.5, 1.5], [13, 36, 43, 8], [5, 19, 58, 18], [3, 9, 47, 41]];
   const predatorWeights = [[92, 6, 1, 1, 0], [50, 38, 9, 3, 0], [20, 36, 30, 13, 1], [8, 17, 34, 34, 7], [3, 10, 31, 42, 14]];
   const relicGuards = [[55, 29], [56, 30], [57, 31]];
+  const rayPatrols = [
+    { type: 4, left: 5040, right: 5728, top: 1120, bottom: 1450 },
+    { type: 5, left: 5824, right: 6320, top: 1730, bottom: 1995 },
+  ];
   let habitat;
 
   function depthBand(y) {
@@ -275,7 +279,7 @@
       if (distance > 175) continue;
       if (y >= 60 && x >= 35 && x <= reefCols * tile - 35
         && !mineSites.some(([mx, my]) => (mx - x) ** 2 + (my - y) ** 2 < 65 ** 2)) {
-        points.push({ x, y, band: depthBand(y), fitsPredator: fits(x, y, 17) });
+        points.push({ x, y, distance, band: depthBand(y), fitsPredator: fits(x, y, 17) });
       }
       for (const [nx, ny] of [[i-1, j], [i+1, j], [i, j-1], [i, j+1]]) {
         if (ny < 0 || nx >= reefCols || cell(nx, ny)) continue;
@@ -317,7 +321,10 @@
           }),
         })).filter(pair => pair.guards.length);
     });
-    return { treasures: treasureHabitats, predators: predatorHabitats, relics: relicHabitats };
+    const rayHabitats = rayPatrols.map(({ left, right, top, bottom }) =>
+      points.filter(({ x, y, distance }) => x >= left && x <= right && y >= top && y <= bottom
+        && distance <= Math.floor(y / tile) + 4 && fits(x, y, 45)));
+    return { treasures: treasureHabitats, predators: predatorHabitats, relics: relicHabitats, rays: rayHabitats };
   }
 
   function generateLayout(layoutSeed) {
@@ -388,6 +395,14 @@
         if (index < deck.loot.length) treasures.push({ id: treasures.length, x, y, type });
         else predators.push({ x, y, type, active: true });
       });
+    }
+    // Add the patrols after the original sites to preserve positions and IDs in saved expeditions.
+    for (const [index, { type }] of rayPatrols.entries()) {
+      const sites = habitat.rays[index];
+      const open = sites.filter(point => apart(predatorLocations, point, 150)
+        && apart(treasureLocations, point, 72));
+      const { x, y } = pick(open.length ? open : sites);
+      predators.push({ x, y, type, active: true });
     }
     return { treasures, predators };
   }

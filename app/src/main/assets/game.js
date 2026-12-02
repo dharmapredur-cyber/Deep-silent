@@ -364,7 +364,7 @@
       title.textContent = 'Карта океана';
       kicker.textContent = dive.activeZone.name + ' · ' + dive.meters + ' м';
       panelContent.innerHTML = '<canvas class="map-frame" id="map-canvas" aria-label="Карта океана с положением дайвера и сокровищами"></canvas><div class="map-legend">'
-        + [{ plural: 'Ты здесь', color: '#e1f9a2' }, ...W.treasureTypes, { plural: 'Электроскаты', color: '#7c9ebc' }]
+        + [{ plural: 'Ты здесь', color: '#e1f9a2' }, ...W.treasureTypes, { plural: 'Электроскаты', color: '#8befea' }]
           .map(item => '<span><i style="background:' + item.color + '"></i>' + item.plural + '</span>').join('') + '</div>';
       renderer.drawMap(byId('map-canvas'), dive);
     } else if (panelType === 'end') {
