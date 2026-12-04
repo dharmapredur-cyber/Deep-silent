@@ -156,6 +156,15 @@ try {
     return [dive.profile.xp, dive.profile.harpoons, dive.profile.amulets, document.getElementById('ammo-count').textContent];
   })()`);
   assert.deepEqual(shop, [0, 10, 1, '10']);
+  const amuletAtSurface = await evaluate(`(() => {
+    const button = document.getElementById('repel');
+    const rect = button.getBoundingClientRect();
+    const hit = document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2);
+    button.click();
+    return [hit?.closest('button') === button, window.smokeDive.profile.amulets,
+      document.querySelector('[data-kind="locked"]')?.textContent];
+  })()`);
+  assert.deepEqual(amuletAtSurface, [true, 1, 'Подплыви ближе к призраку затонувшего корабля']);
   const wreck = await evaluate(`(() => {
     const dive = window.smokeDive;
     const { wreck, wreckDeck } = window.DepthWorld;
@@ -168,15 +177,29 @@ try {
     dive.shoot(1, 0);
     dive.updateShots(.07);
     const ghostUnaffected = dive.profile.ghostBackAt === 0 && dive.pendingXp === 0;
+    const entranceX = wreck.entry + wreck.hatchWidth / 2;
+    const roof = wreck.decks[0].top;
+    Object.assign(dive.player, { x: entranceX, y: roof - 25 });
+    Object.assign(dive.ghost, { x: entranceX, y: roof + 65 });
+    const outsideHull = !dive.insideWreck;
     document.getElementById('repel').click();
     const stock = dive.profile.amulets;
     const wait = dive.ghostWait;
     const loot = dive.treasures.filter(item => wreckDeck(item.x, item.y) && item.type >= 2).length;
     dive.now += 20_000;
     dive.updateGhost(1/60);
-    return [ghostUnaffected, dive.profile.harpoons, stock, wait, dive.ghostWait, dive.profile.ghostBackAt, loot];
+    return [ghostUnaffected, outsideHull, dive.profile.harpoons, stock, wait, dive.ghostWait, dive.profile.ghostBackAt, loot];
   })()`);
-  assert.deepEqual(wreck, [true, 9, 0, 20, 0, 0, 12]);
+  assert.deepEqual(wreck, [true, true, 9, 0, 20, 0, 0, 12]);
+  const pickup = await evaluate(`(() => {
+    const dive = window.smokeDive;
+    const treasure = dive.treasures[0];
+    Object.assign(dive.player, { x: treasure.x, y: treasure.y, vx: 0, vy: 0 });
+    dive.step(1/60, { x: 0, y: 0 });
+    return [dive.haul.has(treasure.id), dive.pendingXp > 0, dive.profile.xp,
+      Boolean(document.querySelector('[data-kind="find"]'))];
+  })()`);
+  assert.deepEqual(pickup, [true, true, 0, false]);
   const cues = await evaluate(`(() => {
     const dive = window.smokeDive;
     Object.assign(dive.player, { x: 382, y: 140, lives: 2, invulnerable: 0 });
@@ -295,6 +318,7 @@ try {
   console.log('Treasure, wreck guard, exploded mine and disarmed mine recover after 180 seconds, including after reload.');
   console.log('Lives recover one at a time every 120 seconds without damage, up to the purchased cap.');
   console.log('The two accessible ray patrols appear as turquoise markers on the map.');
+  console.log('The amulet button is visible at the surface and works beside the ship entrance. Treasure pickups leave no toast.');
 } finally {
   socket.close();
   adb('forward', '--remove', 'tcp:' + port);

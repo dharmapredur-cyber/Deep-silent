@@ -158,7 +158,7 @@
       || upgrades.some(upgrade => dive.upgradeOffer(upgrade).canBuy);
     const nearMine = Boolean(dive.nearbyMine());
     const { harpoons, kits, amulets } = dive.profile;
-    const { insideWreck, ghostWithinReach, ghostWait } = dive;
+    const { ghostWithinReach, ghostWait } = dive;
     const preparing = dive.atSurface && dive.breathTime > 0;
     const boostCapacity = dive.value('boostDuration');
     const boostRatio = W.clamp(p.boostCharge / boostCapacity, 0, 1);
@@ -171,7 +171,7 @@
     const key = [
       current, maximum, dive.meters, dive.profile.xp, p.lives, lives, dive.activeZone.id,
       dive.pendingXp, ready, dive.atSurface, low, dive.value('weapon'), kits, nearMine, preparing,
-      boostCapacity, boostSeconds, boostWait, harpoons, amulets, insideWreck, ghostWithinReach, ghostWait,
+      boostCapacity, boostSeconds, boostWait, harpoons, amulets, ghostWithinReach, ghostWait,
     ].join(',');
     if (previousUi === key) return;
     previousUi = key;
@@ -209,7 +209,6 @@
     byId('defuse').classList.toggle('ready', nearMine && kits > 0);
     byId('defuse').setAttribute('aria-label', 'Обезвредить мину. Наборов ' + kits);
     byId('amulet-count').textContent = amulets;
-    byId('repel').hidden = !insideWreck;
     byId('repel').classList.toggle('ready', ghostWithinReach && amulets > 0);
     byId('repel').setAttribute('aria-label', 'Отогнать призрака. Амулетов ' + amulets);
     let tip = '';
@@ -221,7 +220,7 @@
         if (inTiltMode()) tip = 'Наклони смартфон вниз, чтобы нырнуть';
         else tip = touchMode ? 'Джойстик вниз, чтобы нырнуть' : 'S или ↓, чтобы нырнуть';
       }
-    } else if (insideWreck && ghostWait) tip = 'Призрак вернётся через ' + seconds(ghostWait);
+    } else if (dive.activeZone.id === 'wreck' && ghostWait) tip = 'Призрак вернётся через ' + seconds(ghostWait);
     else if (ghostWithinReach && amulets > 0) tip = touchMode ? 'Нажми «Амулет», чтобы отогнать призрака'
       : 'Нажми T, чтобы отогнать призрака';
     else if (nearMine && kits > 0) tip = touchMode ? 'Нажми «Наборы», чтобы обезвредить мину' : 'Нажми R, чтобы обезвредить мину';
@@ -319,7 +318,7 @@
         ].map(([label, keys]) => '<div class="guide-line"><span>' + label + '</span><span class="guide-keys">' + keys + '</span></div>').join('') + '</div>'
         + '<p>Нож есть с начала игры. На поверхности можно купить гарпуномёт и гарпуны по 10 штук за 100 ОП. На каждый выстрел расходуется один гарпун.</p>'
         + '<p>Подплыви к мине и нажми «Наборы» или R. На одну мину уходит один набор. Чем крупнее электроскат, тем выше уровень защиты костюма нужен.</p>'
-        + '<p>Одноразовый амулет за 200 ОП отгоняет призрака затонувшего корабля на 20 секунд. Подплыви к призраку и нажми «Амулет» или T.</p>'
+        + '<p>Одноразовый амулет за 200 ОП отгоняет призрака затонувшего корабля на 20 секунд. Подплыви к призраку и нажми «Амулет» рядом с «Наборами» или T.</p>'
         + '<p>Хищники, сокровища и мины возвращаются на свои места через три минуты.</p>'
         + '<p>За каждые две минуты без урона восстанавливается одна жизнь. Покупки повышают предел жизней. Гибель дайвера сбрасывает опыт, покупки и находки экспедиции.</p>'
         + '<div class="panel-actions"><button class="primary" data-action="' + (started ? 'pause' : 'start') + '">' + (started ? 'Назад в меню паузы' : 'Погрузиться') + '</button></div>';

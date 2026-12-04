@@ -116,7 +116,7 @@
     get ghostWait() { return Math.max(0, Math.ceil((this.profile.ghostBackAt - this.now) / 1000)); }
     get insideWreck() { return Boolean(W.wreckDeck(this.player.x, this.player.y)); }
     get ghostWithinReach() {
-      return this.insideWreck && !this.ghostWait
+      return !this.ghostWait
         && Math.hypot(this.ghost.x - this.player.x, this.ghost.y - this.player.y) <= amuletReach;
     }
 
@@ -217,10 +217,9 @@
     }
 
     repelGhost() {
-      if (!this.insideWreck) return false;
-      if (this.ghostWait || !this.ghostWithinReach || !this.profile.amulets) {
+      if (!this.ghostWithinReach || !this.profile.amulets) {
         const message = this.ghostWait ? 'Призрак вернётся через ' + this.ghostWait + ' с'
-          : !this.profile.amulets ? 'Купи амулет на поверхности' : 'Подплыви ближе к призраку';
+          : !this.profile.amulets ? 'Купи амулет на поверхности' : 'Подплыви ближе к призраку затонувшего корабля';
         this.announce('locked', message);
         return false;
       }
@@ -535,7 +534,7 @@
           this.pendingXp += info.xp;
           this.save();
           this.spark(item.x, item.y, info.color, 15);
-          this.announce('find', info.name + ' · ' + info.xp + ' ОП к зачислению', info.color);
+          this.announce('find');
         }
       }
 
