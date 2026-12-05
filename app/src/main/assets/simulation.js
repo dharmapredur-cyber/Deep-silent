@@ -397,7 +397,7 @@
       if (!target) return;
       const info = W.predatorTypes[target.type];
       if (info.electric && this.value('insulation') < info.electric.level) {
-        this.dischargeRay(target, info, true);
+        if (target.zapCooldown === 0) this.dischargeRay(target, info, true);
         return;
       }
       this.hitPredator(target, this.value('knife'), target.x, target.y);
@@ -613,9 +613,7 @@
         this.shieldPulse = shieldDuration;
         this.announce('shield', 'Костюм поглотил разряд');
       } else {
-        const cause = info.name + ' · смертельный разряд. Нужна электрозащита ' + info.electric.level + ' ур.';
-        this.announce('electric-hit', cause);
-        this.finish(cause);
+        this.damage(1, info.name + ' · разряд. Нужна электрозащита ' + info.electric.level + ' ур.', 'electric-hit');
       }
     }
 

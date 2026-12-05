@@ -324,7 +324,7 @@ try {
       const species = predatorTypes[ray.type];
       for (const fish of dive.predators) fish.dead = fish !== ray;
       Object.assign(ray, { x: 432, y: 140, hp: species.hp });
-      Object.assign(dive.player, { x: 382, y: 140, lives: 6, invulnerable: 1 });
+      Object.assign(dive.player, { x: 382, y: 140, lives: 6, invulnerable: 0 });
       return { dive, ray, species, cues };
     }
     return [1, 2, 3].map(level => {
@@ -347,17 +347,21 @@ try {
       const underlevel = encounter(level, level - 1);
       underlevel.ray.charge = .01;
       underlevel.dive.updateElectricAttack(underlevel.ray, underlevel.species, 1/60);
-      const lethalDischarge = underlevel.dive.expeditionEnded && underlevel.dive.player.lives === 0;
+      const oneHeartLost = !underlevel.dive.expeditionEnded && underlevel.dive.player.lives === 5;
       const exposed = encounter(level, level - 1);
       exposed.dive.profile.levels.knife = 3;
       exposed.dive.swingKnife(1, 0);
-      const lethalKnifeContact = exposed.dive.expeditionEnded && exposed.ray.hp === species.hp
-        && exposed.dive.pendingXp === 0 && exposed.cues.includes('electric');
-      return { deflected, shielded, killedWithKnife, lethalDischarge, lethalKnifeContact };
+      const repelledKnife = !exposed.dive.expeditionEnded && exposed.dive.player.lives === 5
+        && exposed.ray.hp === species.hp && exposed.dive.pendingXp === 0 && exposed.cues.includes('electric');
+      exposed.dive.player.invulnerable = 0;
+      exposed.dive.knifeCooldown = 0;
+      exposed.dive.swingKnife(1, 0);
+      const cooldownRespected = exposed.dive.player.lives === 5 && exposed.ray.hp === species.hp;
+      return { deflected, shielded, killedWithKnife, oneHeartLost, repelledKnife, cooldownRespected };
     });
   })()`);
   assert.deepEqual(rayCombat, Array.from({ length: 3 }, () => ({
-    deflected: true, shielded: true, killedWithKnife: true, lethalDischarge: true, lethalKnifeContact: true,
+    deflected: true, shielded: true, killedWithKnife: true, oneHeartLost: true, repelledKnife: true, cooldownRespected: true,
   })));
   console.log('Android accepted both SoundPool recordings and mute. Gameplay emitted both cues.');
   console.log('Start button is tappable in the Android WebView at', menu.width + '×' + menu.height);
@@ -365,7 +369,7 @@ try {
   console.log('Lives recover one at a time every 120 seconds without damage, up to the purchased cap.');
   console.log('The two accessible ray patrols appear as turquoise markers on the map.');
   console.log('The amulet button is visible at the surface and works beside the ship entrance. Treasure pickups leave no toast.');
-  console.log('All three ray types deflect harpoons and require the matching suit for lethal shocks and knife combat.');
+  console.log('All three ray types deflect harpoons and require the matching suit for knife combat. An unprotected shock costs one life.');
 } finally {
   socket.close();
   adb('forward', '--remove', 'tcp:' + port);
