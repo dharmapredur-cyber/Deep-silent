@@ -313,12 +313,59 @@ try {
     afterPurchase: [3, 4], beforeFirstRecovery: 3, firstRecovery: 4, blockedHitIgnored: true,
     woundedPurchase: [1, 5], beforeResetDeadline: 1, afterResetDeadline: 2, offlineRecovery: 4, atCap: 5,
   });
+  const rayCombat = await evaluate(`(() => {
+    const Dive = Object.getPrototypeOf(window.DepthSimulation.Dive);
+    const { predatorTypes } = window.DepthWorld;
+    function encounter(level, insulation) {
+      const cues = [];
+      const dive = new Dive(kind => cues.push(kind), () => {});
+      dive.profile.levels.insulation = insulation;
+      const ray = dive.predators.find(fish => predatorTypes[fish.type].electric?.level === level);
+      const species = predatorTypes[ray.type];
+      for (const fish of dive.predators) fish.dead = fish !== ray;
+      Object.assign(ray, { x: 432, y: 140, hp: species.hp });
+      Object.assign(dive.player, { x: 382, y: 140, lives: 6, invulnerable: 1 });
+      return { dive, ray, species, cues };
+    }
+    return [1, 2, 3].map(level => {
+      const { dive, ray, species, cues } = encounter(level, level);
+      dive.profile.levels.weapon = 3;
+      dive.profile.harpoons = 1;
+      dive.shoot(1, 0);
+      dive.updateShots(.07);
+      const deflected = ray.hp === species.hp && !ray.dead && dive.pendingXp === 0
+        && dive.profile.harpoons === 0 && dive.shots.length === 0 && cues.includes('ricochet');
+      ray.charge = .01;
+      dive.updateElectricAttack(ray, species, 1/60);
+      const shielded = dive.player.lives === 6 && dive.shieldPulse > 0;
+      for (let hit = 0; hit < species.hp; hit++) {
+        dive.knifeCooldown = 0;
+        dive.swingKnife(1, 0);
+      }
+      const killedWithKnife = ray.dead && dive.pendingXp === species.xp;
+
+      const underlevel = encounter(level, level - 1);
+      underlevel.ray.charge = .01;
+      underlevel.dive.updateElectricAttack(underlevel.ray, underlevel.species, 1/60);
+      const lethalDischarge = underlevel.dive.expeditionEnded && underlevel.dive.player.lives === 0;
+      const exposed = encounter(level, level - 1);
+      exposed.dive.profile.levels.knife = 3;
+      exposed.dive.swingKnife(1, 0);
+      const lethalKnifeContact = exposed.dive.expeditionEnded && exposed.ray.hp === species.hp
+        && exposed.dive.pendingXp === 0 && exposed.cues.includes('electric');
+      return { deflected, shielded, killedWithKnife, lethalDischarge, lethalKnifeContact };
+    });
+  })()`);
+  assert.deepEqual(rayCombat, Array.from({ length: 3 }, () => ({
+    deflected: true, shielded: true, killedWithKnife: true, lethalDischarge: true, lethalKnifeContact: true,
+  })));
   console.log('Android accepted both SoundPool recordings and mute. Gameplay emitted both cues.');
   console.log('Start button is tappable in the Android WebView at', menu.width + '×' + menu.height);
   console.log('Treasure, wreck guard, exploded mine and disarmed mine recover after 180 seconds, including after reload.');
   console.log('Lives recover one at a time every 120 seconds without damage, up to the purchased cap.');
   console.log('The two accessible ray patrols appear as turquoise markers on the map.');
   console.log('The amulet button is visible at the surface and works beside the ship entrance. Treasure pickups leave no toast.');
+  console.log('All three ray types deflect harpoons and require the matching suit for lethal shocks and knife combat.');
 } finally {
   socket.close();
   adb('forward', '--remove', 'tcp:' + port);

@@ -469,7 +469,8 @@
   }
 
   function ray(c, obj, species, wiggle) {
-    const spread = 32 + wiggle * 6;
+    const giant = species.electric.level === 3;
+    const spread = (giant ? 40 : 32) + wiggle * 6;
     line(c, '#486480', 3.4, [-14, 0], [-35, wiggle * 6], [-55, wiggle * 10], [-67, -4 + wiggle * 7]);
     path(c, species.color, p => {
       p.moveTo(22, 0);
@@ -483,6 +484,7 @@
     for (const side of [-1, 1]) {
       disc(c, 9, side * 4.3, 2, obj.charge > 0 ? '#ffc77b' : '#e0f3ee');
       for (let i = 0; i < species.electric.level + 1; i++) disc(c, -9 - i * 4, side * (11 + i * 3.2), 1.3, '#c1e6e8');
+      if (giant) line(c, '#ead0ff', 1.8, [-22, side * spread * .86], [-16, side * 20], [-7, side * 14], [0, side * 9]);
     }
   }
 

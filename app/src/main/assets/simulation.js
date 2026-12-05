@@ -17,7 +17,7 @@
     { id: 'air', icon: 'air', name: 'Запас воздуха', costs: [85, 175, 315], values: [28, 36, 46, 58], copy: 'Больше времени на глубине.' },
     { id: 'speed', icon: 'bolt', name: 'Скорость', costs: [100, 215, 340], values: [218, 248, 279, 313], copy: 'Быстрее гребок и рывок.' },
     { id: 'life', icon: 'heart', name: 'Запас жизней', costs: [135, 275, 420], values: [3, 4, 5, 6] },
-    { id: 'weapon', icon: 'spear', name: 'Гарпуномёт', costs: [130, 280, 440], values: [0, 1, 2, 3], copy: 'Больше урона на расстоянии. Гарпуны продаются отдельно.' },
+    { id: 'weapon', icon: 'spear', name: 'Гарпуномёт', costs: [130, 280, 440], values: [0, 1, 2, 3], copy: 'Больше урона на расстоянии. Гарпуны продаются отдельно. Электроскаты отбивают выстрелы.' },
     { id: 'knife', icon: 'knife', name: 'Нож', firstLevel: 1, costs: [95, 215, 350], values: [1, 1.5, 2, 3], reaches: knifeReaches },
     { id: 'insulation', icon: 'shield', name: 'Электрозащита', costs: [150, 270, 420], values: [0, 1, 2, 3], copy: 'Костюм защищает от разрядов скатов.' },
     { id: 'boostDuration', icon: 'bolt', name: 'Длительность рывка', firstLevel: 1, costs: [95, 190, 325], values: [.5, 1, 1.5, 2], copy: 'Запас' },
@@ -394,7 +394,13 @@
         target = predator;
         nearest = range;
       }
-      if (target) this.hitPredator(target, this.value('knife'), target.x, target.y);
+      if (!target) return;
+      const info = W.predatorTypes[target.type];
+      if (info.electric && this.value('insulation') < info.electric.level) {
+        this.dischargeRay(target, info, true);
+        return;
+      }
+      this.hitPredator(target, this.value('knife'), target.x, target.y);
     }
 
     hitPredator(predator, amount, x, y) {
@@ -553,6 +559,7 @@
       this.recoverPredators();
       if (attack) this.shoot(ux, uy);
       if (knife) this.swingKnife(ux, uy);
+      if (!p.lives) return;
       this.updateGhost(dt);
       if (!p.lives) return;
       this.updatePredators(dt);
@@ -595,6 +602,23 @@
       if (chasing && Math.hypot(p.x - ghost.x, p.y - ghost.y) < 37) this.damage(1, 'Прикосновение призрака');
     }
 
+    dischargeRay(predator, info, reachesDiver) {
+      predator.charge = 0;
+      predator.discharge = .38;
+      predator.zapCooldown = 2.45;
+      this.spark(predator.x, predator.y, '#b2e7ff', 20, 150);
+      this.announce('electric');
+      if (!reachesDiver) return;
+      if (this.value('insulation') >= info.electric.level) {
+        this.shieldPulse = shieldDuration;
+        this.announce('shield', 'Костюм поглотил разряд');
+      } else {
+        const cause = info.name + ' · смертельный разряд. Нужна электрозащита ' + info.electric.level + ' ур.';
+        this.announce('electric-hit', cause);
+        this.finish(cause);
+      }
+    }
+
     updateElectricAttack(predator, info, dt) {
       const p = this.player;
       const electric = info.electric;
@@ -604,18 +628,7 @@
       predator.zapCooldown = Math.max(0, predator.zapCooldown - dt);
       if (predator.charge > 0) {
         predator.charge -= dt;
-        if (predator.charge > 0) return;
-        predator.charge = 0;
-        predator.discharge = .38;
-        predator.zapCooldown = 2.45;
-        this.spark(predator.x, predator.y, '#b2e7ff', 20, 150);
-        this.announce('electric');
-        if (inRange) {
-          if (this.value('insulation') >= electric.level) {
-            this.shieldPulse = shieldDuration;
-            this.announce('shield', 'Костюм поглотил разряд');
-          } else this.damage(info.damage, info.name + ' · разряд ' + electric.level + ' ур.', 'electric-hit');
-        }
+        if (predator.charge <= 0) this.dischargeRay(predator, info, inRange);
       } else if (predator.chasing && inRange && predator.zapCooldown === 0) {
         predator.charge = .65;
         this.announce('electric-charge');
@@ -676,7 +689,10 @@
           const info = W.predatorTypes[predator.type];
           if (Math.hypot(shot.x - predator.x, shot.y - predator.y) > info.size) continue;
           shot.ttl = 0;
-          this.hitPredator(predator, shot.damage, shot.x, shot.y);
+          if (info.electric) {
+            this.spark(shot.x, shot.y, '#b2e7ff', 8, 132);
+            this.announce('ricochet');
+          } else this.hitPredator(predator, shot.damage, shot.x, shot.y);
           break;
         }
       }

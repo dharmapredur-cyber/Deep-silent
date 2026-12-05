@@ -197,9 +197,9 @@
     { name: 'Рифовая акула', hp: 2, patrol: 77, chase: 227, range: 230, size: 31, xp: 95, damage: 1, color: '#6cabb7' },
     { name: 'Пещерная мурена', hp: 3, patrol: 65, chase: 242, range: 205, size: 27, xp: 145, damage: 1, color: '#a1af7b' },
     { name: 'Глубинная акула', hp: 4, patrol: 75, chase: 271, range: 245, size: 40, xp: 240, damage: 2, color: '#9b83af' },
-    { name: 'Малый электроскат', hp: 3, patrol: 55, chase: 160, range: 210, size: 32, xp: 195, damage: 1, color: '#63c3ba', electric: { level: 1, radius: 105 } },
-    { name: 'Пятнистый электроскат', hp: 5, patrol: 65, chase: 184, range: 245, size: 42, xp: 290, damage: 2, color: '#8bafd9', electric: { level: 2, radius: 131 } },
-    { name: 'Гигантский электроскат', hp: 7, patrol: 75, chase: 202, range: 275, size: 54, xp: 420, damage: 3, color: '#af95eb', electric: { level: 3, radius: 158 } },
+    { name: 'Малый электроскат', hp: 3, patrol: 55, chase: 160, range: 210, size: 32, xp: 195, color: '#63c3ba', electric: { level: 1, radius: 105 } },
+    { name: 'Большой электроскат', hp: 5, patrol: 65, chase: 184, range: 245, size: 42, xp: 290, color: '#8bafd9', electric: { level: 2, radius: 131 } },
+    { name: 'Гигантский электроскат', hp: 7, patrol: 75, chase: 202, range: 275, size: 54, xp: 420, color: '#af95eb', electric: { level: 3, radius: 158 } },
   ];
   const predatorSites = [
     [872, 320, 0], [1400, 360, 0], [1900, 500, 0], [2380, 535, 1], [2820, 550, 1],
