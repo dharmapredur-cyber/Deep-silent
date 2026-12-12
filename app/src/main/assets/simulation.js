@@ -70,7 +70,7 @@
       worldSeed,
       controlMode: saved.controlMode === 'tilt' ? 'tilt' : 'stick',
       bestDepth: Math.max(0, Math.floor(Number(saved.bestDepth) || 0)),
-      foundZones: Array.isArray(saved.foundZones) ? saved.foundZones.filter(id => W.zones.some(zone => zone.id === id)) : [],
+      foundZones: Array.isArray(saved.foundZones) ? saved.foundZones.filter(id => [...W.zones, W.caveZone].some(zone => zone.id === id)) : [],
       muted: saved.muted === true,
     };
     for (const { stock } of consumables) {
@@ -109,6 +109,8 @@
       return upgrades.find(item => item.id === id).values[this.profile.levels[id]];
     }
 
+    get inCaves() { return this.player.y >= W.caveTop; }
+    get canResupply() { return this.atSurface || this.breathing; }
     get atSurface() { return this.player.y <= 2; }
     get meters() { return Math.max(0, Math.round(this.player.y / 18)); }
     get treasures() { return this.layout.treasures; }
@@ -139,6 +141,8 @@
       this.breathTime = 0;
       this.impact = 0;
       this.shieldPulse = 0;
+      this.portalLocked = false;
+      this.breathing = false;
       this.airNotice = false;
       this.sprint = false;
       this.boostDepleted = false;
@@ -213,13 +217,13 @@
     }
 
     canBuyConsumable(item) {
-      return this.atSurface && this.profile.xp >= item.cost;
+      return this.canResupply && this.profile.xp >= item.cost;
     }
 
     repelGhost() {
       if (!this.ghostWithinReach || !this.profile.amulets) {
         const message = this.ghostWait ? 'Призрак вернётся через ' + this.ghostWait + ' с'
-          : !this.profile.amulets ? 'Купи амулет на поверхности' : 'Подплыви ближе к призраку затонувшего корабля';
+          : !this.profile.amulets ? 'Купи амулет в магазине' : 'Подплыви ближе к призраку затонувшего корабля';
         this.announce('locked', message);
         return false;
       }
@@ -263,7 +267,7 @@
     upgradeOffer(item) {
       const level = this.profile.levels[item.id];
       const cost = item.costs[level];
-      const canBuy = cost !== undefined && this.atSurface && this.profile.xp >= cost;
+      const canBuy = cost !== undefined && this.canResupply && this.profile.xp >= cost;
       return { level, cost, canBuy };
     }
 
@@ -426,7 +430,7 @@
           if (!this.profile.haul.includes(id)) this.profile.haul.push(id);
         }
         this.announce('bank', '+' + this.pendingXp + ' ОП зачислено');
-        this.spark(this.player.x, 2, '#dcfc93', 22);
+        this.spark(this.player.x, this.player.y, '#dcfc93', 22);
         this.haul.clear();
         this.pendingXp = 0;
         if (treasureCount < this.treasures.length && this.profile.haul.length === this.treasures.length) {
@@ -434,6 +438,22 @@
         }
       }
       this.save();
+    }
+
+    checkPortal() {
+      const p = this.player;
+      const side = this.inCaves ? 1 : 0;
+      const gate = W.portals[side];
+      const distance = Math.hypot(p.x - gate.x, p.y - gate.y);
+      if (distance > 72) this.portalLocked = false;
+      if (this.portalLocked || distance > 36) return false;
+      this.portalLocked = true;
+      Object.assign(p, W.portals[1 - side], { vx: 0, vy: 0 });
+      p.invulnerable = Math.max(1.5, p.invulnerable);
+      this.strokeDistance = 0;
+      this.spark(p.x, p.y, '#cfacff', 24, 145);
+      this.announce('zone', this.inCaves ? 'Воздух ↑ · ищи голубые купола' : 'Нижняя палуба');
+      return true;
     }
 
     step(dt, controls) {
@@ -486,8 +506,15 @@
       this.move(p, p.vx * dt, p.vy * dt, 11);
       p.y = Math.max(-13, p.y);
       if (p.y === -13 && p.vy < 0) p.vy = 0;
-      if (this.atSurface) {
-        if (underwater) {
+      const teleported = this.checkPortal();
+      const wasBreathing = this.breathing;
+      this.breathing = W.inPocket(p.x, p.y);
+      if (this.canResupply) {
+        if (this.breathing && !wasBreathing) {
+          this.announce('inhale', 'Воздушный карман');
+          this.bankRewards();
+        }
+        if (this.atSurface && underwater) {
           this.announce('surface');
           this.spark(p.x, 0, '#b6eee4', 16, 87);
           this.bankRewards();
@@ -508,12 +535,12 @@
         }
         if (p.air < 7 && !this.airNotice) {
           this.airNotice = true;
-          this.announce('warning', 'Мало воздуха · всплывай');
+          this.announce('warning', this.inCaves ? 'Мало воздуха · ищи голубой купол' : 'Мало воздуха · всплывай');
         }
         if (this.sprint && Math.random() < 20 * dt) {
           this.spark(p.x - Math.cos(p.angle) * 19, p.y - Math.sin(p.angle) * 19, '#a0edea', 1, 26);
         }
-        this.strokeDistance += Math.hypot(p.x - oldX, p.y - oldY);
+        if (!teleported) this.strokeDistance += Math.hypot(p.x - oldX, p.y - oldY);
         if (this.strokeDistance >= (this.sprint ? 102 : 124)) {
           this.strokeDistance = 0;
           this.announce(this.sprint ? 'boost-swim' : 'swim');

@@ -170,7 +170,7 @@
     byId('edge-signal').style.opacity = Math.max(dive.impact * .70, low ? .14 + Math.sin(dive.phase * 6) * .055 : 0);
     const key = [
       current, maximum, dive.meters, dive.profile.xp, p.lives, lives, dive.activeZone.id,
-      dive.pendingXp, ready, dive.atSurface, low, dive.value('weapon'), kits, nearMine, preparing,
+      dive.pendingXp, ready, dive.atSurface, dive.breathing, low, dive.value('weapon'), kits, nearMine, preparing,
       boostCapacity, boostSeconds, boostWait, harpoons, amulets, ghostWithinReach, ghostWait,
     ].join(',');
     if (previousUi === key) return;
@@ -198,7 +198,7 @@
       hearts.innerHTML = Array.from({ length: lives }, (_, i) =>
         '<span class="' + (i < p.lives ? '' : 'empty') + '">' + icon('heart') + '</span>').join('');
     }
-    byId('zone').textContent = dive.activeZone.name;
+    byId('zone').textContent = dive.breathing ? 'Воздушный карман' : dive.activeZone.name;
     byId('bag-text').textContent = dive.pendingXp + ' ОП к зачислению';
     byId('bag').classList.toggle('loaded', dive.pendingXp > 0);
     byId('shop').classList.toggle('ready', ready);
@@ -220,11 +220,12 @@
         if (inTiltMode()) tip = 'Наклони смартфон вниз, чтобы нырнуть';
         else tip = touchMode ? 'Джойстик вниз, чтобы нырнуть' : 'S или ↓, чтобы нырнуть';
       }
-    } else if (dive.activeZone.id === 'wreck' && ghostWait) tip = 'Призрак вернётся через ' + seconds(ghostWait);
+    } else if (dive.breathing) tip = 'Можно пополнить запасы в магазине';
+    else if (dive.activeZone.id === 'wreck' && ghostWait) tip = 'Призрак вернётся через ' + seconds(ghostWait);
     else if (ghostWithinReach && amulets > 0) tip = touchMode ? 'Нажми «Амулет», чтобы отогнать призрака'
       : 'Нажми T, чтобы отогнать призрака';
     else if (nearMine && kits > 0) tip = touchMode ? 'Нажми «Наборы», чтобы обезвредить мину' : 'Нажми R, чтобы обезвредить мину';
-    else if (dive.pendingXp > 0) tip = 'Всплыви, чтобы получить ОП';
+    else if (dive.pendingXp > 0) tip = dive.inCaves ? 'Найди воздушный карман для зачисления ОП' : 'Всплыви, чтобы получить ОП';
     byId('tip').textContent = tip;
   }
 
@@ -273,7 +274,7 @@
       const verb = ['weapon', 'insulation'].includes(item.id) && level === 0 ? 'Купить' : 'Улучшить';
       button.textContent = maxed ? 'Максимум' : verb + ' · ' + cost + ' ОП';
       button.setAttribute('aria-label', item.name + ' · ' + button.textContent);
-      const shortfall = dive.atSurface && !maxed && !canBuy ? cost - dive.profile.xp : 0;
+      const shortfall = dive.canResupply && !maxed && !canBuy ? cost - dive.profile.xp : 0;
       row.querySelector('.shop-shortfall').textContent = shortfall ? 'Не хватает ' + shortfall + ' ОП' : '';
       const description = row.querySelector('.shop-description');
       if (item.id === 'air' && !maxed) description.textContent = 'Следующий запас · ' + item.values[level + 1] + ' с';
@@ -296,7 +297,7 @@
       row.querySelector('.shop-level').textContent = 'В запасе · ' + dive.profile[item.stock];
       row.querySelector('button').disabled = !dive.canBuyConsumable(item);
       const missing = item.cost - dive.profile.xp;
-      row.querySelector('.shop-shortfall').textContent = dive.atSurface && missing > 0 ? 'Не хватает ' + missing + ' ОП' : '';
+      row.querySelector('.shop-shortfall').textContent = dive.canResupply && missing > 0 ? 'Не хватает ' + missing + ' ОП' : '';
     }
   }
 
@@ -306,7 +307,7 @@
     kicker.textContent = '';
     if (panelType === 'guide') {
       title.textContent = 'Как играть';
-      panelContent.innerHTML = '<p>Опыт за находки и побеждённых хищников начисляется после всплытия. На поверхности кислород восстанавливается постепенно. Рывок расходует воздух быстрее и заряжается, пока им не пользуешься.</p>'
+      panelContent.innerHTML = '<p>Опыт за находки и побеждённых хищников начисляется на поверхности и в воздушных карманах. Там же постепенно восстанавливается кислород и доступен магазин. Рывок расходует воздух быстрее и заряжается, пока им не пользуешься.</p><p>Фиолетовый портал на нижней палубе ведёт в пещеры. Там нет выхода на поверхность. Для вдоха заплыви под голубой купол и дождись заполнения шкалы. Обратно на корабль ведёт тот же портал.</p>'
         + '<div class="guide-list">' + [
           ['Плавание', '<kbd>W A S D</kbd><kbd>↑ ← ↓ →</kbd>'],
           ['Рывок', '<kbd>Shift</kbd>'],
@@ -316,7 +317,7 @@
           ['Отогнать призрака', '<kbd>T</kbd>'],
           ['Карта и снаряжение', '<kbd>M</kbd><kbd>E</kbd>'],
         ].map(([label, keys]) => '<div class="guide-line"><span>' + label + '</span><span class="guide-keys">' + keys + '</span></div>').join('') + '</div>'
-        + '<p>Нож есть с начала игры. На поверхности можно купить гарпуномёт и гарпуны по 10 штук за 100 ОП. На каждый выстрел расходуется один гарпун.</p>'
+        + '<p>Нож есть с начала игры. В магазине можно купить гарпуномёт и гарпуны по 10 штук за 100 ОП. На каждый выстрел расходуется один гарпун.</p>'
         + '<p>Электроскатов можно убить ножом в костюме нужного уровня. Без подходящей защиты разряд отнимает одну жизнь. Костюм 1-го уровня защищает от малых скатов, 2-го — ещё и от больших, 3-го — от всех, включая гигантских.</p>'
         + '<p>Подплыви к мине и нажми «Наборы» или R. На одну мину уходит один набор.</p>'
         + '<p>Одноразовый амулет за 200 ОП отгоняет призрака затонувшего корабля на 20 секунд. Подплыви к призраку и нажми «Амулет» рядом с «Наборами» или T.</p>'
@@ -345,7 +346,7 @@
         + '<button class="subtle" data-action="resume">Готово</button></div>';
     } else if (panelType === 'shop') {
       title.textContent = 'Снаряжение';
-      panelContent.innerHTML = (dive.atSurface ? '' : '<p>Покупки доступны после всплытия.</p>')
+      panelContent.innerHTML = (dive.canResupply ? '' : '<p>Покупки доступны на поверхности и в воздушных карманах.</p>')
         + '<div class="shop-list">' + upgrades.map(item =>
           '<article class="shop-row" data-upgrade="' + item.id + '"><span class="shop-symbol">' + icon(item.icon)
           + '</span><div class="shop-details"><h3>' + item.name + '</h3><p class="shop-description"></p>'
@@ -361,10 +362,12 @@
         ).join('') + '</div>';
       updateShop();
     } else if (panelType === 'map') {
-      title.textContent = 'Карта океана';
+      title.textContent = dive.inCaves ? 'Карта пещер' : 'Карта океана';
       kicker.textContent = dive.activeZone.name + ' · ' + dive.meters + ' м';
-      panelContent.innerHTML = '<canvas class="map-frame" id="map-canvas" aria-label="Карта океана с положением дайвера и сокровищами"></canvas><div class="map-legend">'
-        + [{ plural: 'Ты здесь', color: '#e1f9a2' }, ...W.treasureTypes, { plural: 'Электроскаты', color: '#8befea' }]
+      panelContent.innerHTML = '<canvas class="map-frame" id="map-canvas" aria-label="Карта с положением дайвера и сокровищами"></canvas><div class="map-legend">'
+        + [{ plural: 'Ты здесь', color: '#e1f9a2' }, { plural: 'Портал', color: '#ca9aff' },
+          dive.inCaves ? { plural: 'Воздушные карманы', color: '#72eaff' } : { plural: 'Электроскаты', color: '#8befea' },
+          ...W.treasureTypes]
           .map(item => '<span><i style="background:' + item.color + '"></i>' + item.plural + '</span>').join('') + '</div>';
       renderer.drawMap(byId('map-canvas'), dive);
     } else if (panelType === 'end') {
