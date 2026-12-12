@@ -138,8 +138,77 @@
   const terrain = Array.from({ length: rows }, (_, j) =>
     Uint8Array.from({ length: cols }, (_, i) => Number(rock((i + .5) * tile, (j + .5) * tile)))
   );
+  // Two equal map windows separated by ten rows of solid rock.
+  const caveTop = height + 10 * tile;
+  const portals = [{ x: 8340, y: 3000 }, { x: 4480, y: caveTop + 1540 }];
+  const caveZone = { id: 'grotto', name: 'Затопленные пещеры' };
+  const pockets = [];
+  const chambers = [];
+  const cavePatrols = [];
+  function carveCaves() {
+    // Coordinates below are relative to the ceiling of the second map.
+    const routes = [
+      [[220,640],[840,410],[1440,690],[2060,450],[2640,640],[3330,380],[3920,620],[4770,440],[5400,700],[6230,420],[7050,640],[7810,430],[8750,660]],
+      [[340,1520],[940,1190],[1590,1480],[2220,1220],[3020,1620],[3780,1210],[4480,1540],[5210,1340],[6040,1630],[6730,1230],[7390,1530],[8150,1200],[8730,1430]],
+      [[260,2140],[910,2360],[1500,1990],[2320,2340],[2950,2100],[3630,2400],[4380,2190],[5130,2350],[5730,2070],[6340,2310],[7160,2050],[7950,2390],[8680,2050]],
+      [[320,3170],[1100,2840],[1900,3110],[2720,2810],[3450,3160],[4200,2890],[4940,3150],[5650,2740],[6480,3100],[7190,2840],[7860,3120],[8730,2850]],
+    ];
+    function hollow(x, y, rx, ry) {
+      for (let j = Math.max(1, Math.floor((y - ry) / tile)); j < Math.min(rows - 1, (y + ry) / tile); j++) {
+        for (let i = Math.max(1, Math.floor((x - rx) / tile)); i < Math.min(cols - 1, (x + rx) / tile); i++) {
+          if (ellipse((i + .5) * tile, (j + .5) * tile, [x,y,rx,ry]) < 1) terrain[caveTop / tile + j][i] = 0;
+        }
+      }
+    }
+    function tunnel([x,y], [u,v], radius) {
+      const steps = Math.ceil(Math.hypot(u - x, v - y) / 24);
+      const bend = seed(x + v) * 260 - 130;
+      for (let i = 0; i <= steps; i++) {
+        const t = i / steps;
+        const shift = bend * Math.sin(t * Math.PI);
+        const r = radius + 35 * Math.sin(t * 8 + x) + 24 * seed(i + y);
+        hollow(mix(x,u,t) + (v-y)*shift/900, mix(y,v,t) - (u-x)*shift/900, r, r);
+      }
+    }
+    const shafts = [[0,2,4,7,9,11],[1,3,5,6,8,10,12],[0,2,4,6,9,11]];
+
+    routes.forEach((route, row) => route.forEach((point, i) => {
+      const [x,y] = point;
+      hollow(x, y, 215 + 150 * seed(x), 155 + 105 * seed(y + i));
+      if (i) tunnel(route[i-1], point, 108 + 50 * seed(x+y));
+      if (shafts[row]?.includes(i)) tunnel(point, routes[row+1][i], 106);
+      chambers.push({ x, y: caveTop + y });
+    }));
+    // [chamber index, predator type] per gallery. Keep pursuit radii clear
+    // of the portal and the three air pockets, even for deep sharks.
+    const guards = [
+      [[1,0], [3,1], [5,0], [8,2], [11,1]],
+      [[0,1], [2,2], [5,2], [8,1], [10,3]],
+      [[2,2], [4,3], [7,2], [9,3], [11,2]],
+      [[2,3], [4,2], [6,3], [8,2], [10,3]],
+    ];
+    guards.forEach((group, row) => {
+      for (const [index, type] of group) {
+        const [x, y] = routes[row][index];
+        cavePatrols.push({ x, y: caveTop + y, type });
+      }
+    });
+
+    // One refuge above the portal and two in the outer galleries.
+    // Allow about 15 seconds at top speed including acceleration and turns.
+    for (const [x, y] of [[4480, 1415], [435, 3045], [8780, 405]]) {
+      hollow(x, y - 20, 158, 147);
+      pockets.push({ x, y: caveTop + y });
+    }
+  }
+  function inPocket(x, y) {
+    return y >= caveTop && pockets.some(p => y <= p.y && ellipse(x, y, [p.x, p.y, 136, 123]) <= 1);
+  }
+  while (terrain.length < caveTop / tile + rows) terrain.push(new Uint8Array(cols).fill(1));
+  carveCaves();
+
   function cell(i, j) {
-    if (i < 0 || i >= cols || j >= rows) return 1;
+    if (i < 0 || i >= cols || j >= terrain.length) return 1;
     return j < 0 ? 0 : terrain[j][i];
   }
   function solid(x, y) {
@@ -230,6 +299,7 @@
     { id: 'wreck', name: wreck.name, mapName: 'Старый корабль', x: 8400, y: 2330 },
   ];
   function zone(x, y) {
+    if (y >= caveTop) return caveZone;
     if (x >= 7840 && y >= 2320) return zones[8];
     if (x > 4140) {
       if (y >= 2670) return zones[7];
@@ -404,12 +474,19 @@
       const { x, y } = pick(open.length ? open : sites);
       predators.push({ x, y, type, active: true });
     }
+    for (const room of chambers) {
+      if (room.x === portals[1].x && room.y === portals[1].y) continue;
+      treasures.push({ id: treasures.length, x: room.x + random() * 180 - 90,
+        y: room.y + 65, type: 1 + Math.floor(random() * 4) });
+    }
+    // Append without changing saved ocean IDs or the treasure sequence.
+    for (const patrol of cavePatrols) predators.push({ ...patrol, active: true });
     return { treasures, predators };
   }
 
   window.DepthWorld = {
     tile, cols, rows, width, height, spawn, clamp, mix, seed, terrain, cell, solid,
     fits, lineClear, treasureTypes, mineSites, predatorTypes, zones, zone, generateLayout, layoutVersion,
-    wreck, wreckDeck,
+    wreck, wreckDeck, caveTop, caveZone, portals, pockets, inPocket, chambers,
   };
 })();

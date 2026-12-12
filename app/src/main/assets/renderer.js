@@ -15,12 +15,12 @@
     if (!edges.has(key)) edges.set(key, []);
     edges.get(key).push({ x, y, ex, ey, direction });
   }
-  for (let y = 0; y < W.rows; y++) {
+  for (let y = 0; y < W.terrain.length; y++) {
     for (let x = 0; x < W.cols; x++) {
       if (!W.cell(x, y)) continue;
       if (y === 0 || !W.cell(x, y - 1)) edge(x, y, x + 1, y, 0);
       if (x === W.cols - 1 || !W.cell(x + 1, y)) edge(x + 1, y, x + 1, y + 1, 1);
-      if (y === W.rows - 1 || !W.cell(x, y + 1)) edge(x + 1, y + 1, x, y + 1, 2);
+      if (y === W.terrain.length - 1 || !W.cell(x, y + 1)) edge(x + 1, y + 1, x, y + 1, 2);
       if (x === 0 || !W.cell(x - 1, y)) edge(x, y + 1, x, y, 3);
     }
   }
@@ -52,7 +52,7 @@
   }
 
   const waterPath = new Path2D();
-  waterPath.rect(-1000, -1000, W.width + 2000, W.height + 2000);
+  waterPath.rect(-1000, -1000, W.width + 2000, W.caveTop + W.height + 2000);
   waterPath.addPath(rockPath);
 
   function polygon(c, color, ...points) {
@@ -203,7 +203,7 @@
       }
     }
     c.restore();
-    for (let j = Math.max(1, y / W.tile - 1); j <= Math.min(W.rows - 1, (y + chunkSize + 56) / W.tile); j++) {
+    for (let j = Math.max(1, y / W.tile - 1); j <= Math.min(W.terrain.length - 1, (y + chunkSize + 56) / W.tile); j++) {
       for (let i = Math.max(0, x / W.tile - 1); i < Math.min(W.cols, (x + chunkSize) / W.tile + 1); i++) {
         if (W.cell(i, j) && !W.cell(i, j - 1)) garden(c, i, j);
       }
@@ -535,10 +535,16 @@
     c.restore();
   }
 
-  function crystals(c, x, y, number) {
-    glow(c, x, y - 30, 114, '98,170,220', .17);
+  function crystals(c, x, base, number) {
+    glow(c, x, base - 30, 114, '98,170,220', .17);
     for (let i = 0; i < 7; i++) {
       const u = x + (W.seed(number + i * 3) - .5) * 139;
+      let y = base;
+      if (base >= W.caveTop) {
+        while (y < base + 230 && !W.solid(u, y)) y += 8;
+        if (!W.solid(u, y)) continue;
+        y += 6;
+      }
       const rise = 22 + W.seed(number + i * 3 + 1) * 78;
       const lean = (W.seed(number + i * 3 + 2) - .5) * 55;
       polygon(c, '#295270', [u - 13, y], [u + lean - 10, y - rise + 15], [u + lean, y - rise], [u + lean + 11, y - rise + 11], [u + 13, y]);
@@ -673,6 +679,49 @@
     [4640, 750, 12], [5370, 410, 15], [6200, 810, 10], [6940, 630, 12], [5540, 1670, 10], [5850, 2200, 7],
   ];
 
+  function portal(c, { x, y }, time) {
+    glow(c, x, y, 118, '155,105,255', .6);
+    ellipse(c, x, y, 34, 47, 0, '#201435');
+    for (let i = 0; i < 5; i++) {
+      const phase = (time * .42 + i / 5) % 1;
+      c.beginPath();
+      c.ellipse(x, y, 35 - phase * 27, 48 - phase * 39, phase * .7, 0, tau);
+      c.strokeStyle = rgba('213,178,255', 1 - phase);
+      c.lineWidth = 3;
+      c.stroke();
+    }
+    for (let i = 0; i < 18; i++) {
+      const a = time * 1.8 + i * tau / 18;
+      disc(c, x + 36 * Math.cos(a), y + 48 * Math.sin(a), 1.8 + Math.sin(3*a), '#f4deff');
+    }
+  }
+
+  function airBell(c, { x, y }, time) {
+    glow(c, x, y, 190, '75,217,255', .42);
+    const mist = c.createLinearGradient(x, y - 123, x, y);
+    mist.addColorStop(0, '#235578');
+    mist.addColorStop(1, '#8ce9ffaf');
+    c.beginPath();
+    c.ellipse(x, y, 136, 123, 0, Math.PI, tau);
+    c.closePath();
+    c.fillStyle = mist;
+    c.fill();
+    c.lineWidth = 2;
+    c.strokeStyle = '#96efff';
+    c.stroke();
+    for (let i = 0; i < 18; i++) {
+      const u = x - 126 + i * 14;
+      const rise = (time * 43 + W.seed(i) * 120) % 120;
+      const wave = Math.sin(time * 3 + i) * 2;
+      line(c, '#dbffff', 2, [u, y + wave], [u + 11, y + wave]);
+      disc(c, u + wave * 2, y + rise, 1 + i % 4, rgba('162,238,255', 1 - rise / 120));
+    }
+    c.fillStyle = '#e4ffff';
+    c.font = '700 19px Manrope, sans-serif';
+    c.textAlign = 'center';
+    c.fillText('ВОЗДУХ', x, y - 40);
+  }
+
   class Renderer {
     constructor(canvas) {
       this.canvas = canvas;
@@ -702,11 +751,13 @@
       const scale = this.zoom * this.pixel;
       const dw = this.width / this.zoom;
       const dh = this.height / this.zoom;
+      if ((this.camY >= W.caveTop) !== dive.inCaves) this.snap(p);
       const follow = 1 - Math.exp(-elapsed * 4.5);
       this.camX = W.mix(this.camX, p.x + p.vx * .19, follow);
       this.camY = W.mix(this.camY, Math.max(dh * .25, p.y + p.vy * .13 + 33), follow);
       const left = W.clamp(this.camX - dw / 2, -76, Math.max(-76, W.width - dw + 76));
-      const top = Math.min(this.camY - dh / 2, W.height - dh + 45);
+      const origin = dive.inCaves ? W.caveTop : 0;
+      const top = W.clamp(this.camY - dh / 2, dive.inCaves ? origin : -dh, origin + W.height - dh + (dive.inCaves ? 0 : 45));
       const right = left + dw;
       const bottom = top + dh;
       const time = dive.phase;
@@ -724,12 +775,25 @@
       this.environment(c, left, top, right, bottom, time);
       const wreckVisible = visible(8440, 2650, 600);
       if (wreckVisible) wreckInterior(c);
-      for (let j = Math.max(0, Math.floor(top / chunkSize)); j < Math.min(Math.ceil(W.height / chunkSize), Math.ceil(bottom / chunkSize)); j++) {
+      for (let j = Math.max(0, Math.floor(top / chunkSize)); j < Math.min(Math.ceil((origin + W.height) / chunkSize), Math.ceil(bottom / chunkSize)); j++) {
         for (let i = Math.max(0, Math.floor(left / chunkSize)); i < Math.min(Math.ceil(W.width / chunkSize), Math.ceil(right / chunkSize)); i++) {
           c.drawImage(chunk(i, j), i * chunkSize, j * chunkSize);
         }
       }
       if (wreckVisible) wreckBeams(c);
+      const gate = W.portals[Number(dive.inCaves)];
+      if (visible(gate.x, gate.y, 125)) portal(c, gate, time);
+      if (dive.inCaves) {
+        c.save();
+        c.clip(waterPath, 'evenodd');
+        for (const [i, room] of W.chambers.entries()) {
+          if (visible(room.x, room.y, 240)) crystals(c, room.x, room.y + 120, i * 29);
+        }
+        for (const pocket of W.pockets) {
+          if (visible(pocket.x, pocket.y, 200)) airBell(c, pocket, time);
+        }
+        c.restore();
+      }
 
       if (visible(W.spawn.x, 0, 160)) boat(c, time);
       if (dive.atSurface) splash(c, p.x, 1, time);
@@ -884,6 +948,7 @@
       c.setTransform(scale, 0, 0, scale, 0, 0);
       c.fillStyle = '#173a4b';
       c.fillRect(0, 0, W.width, W.height);
+      if (dive.inCaves) c.translate(0, -W.caveTop);
       c.fillStyle = '#0b202d';
       c.fill(rockPath, 'evenodd');
       c.strokeStyle = '#355568';
@@ -896,6 +961,11 @@
       c.lineWidth = 17;
       c.lineJoin = 'round';
       c.font = '700 136px Manrope, sans-serif';
+      const gate = W.portals[Number(dive.inCaves)];
+      disc(c, gate.x, gate.y, 70, '#ca9aff');
+      if (dive.inCaves) {
+        for (const p of W.pockets) disc(c, p.x, p.y, 58, '#72eaff');
+      }
       for (const zone of W.zones) {
         const label = zone.mapName ?? zone.name;
         c.strokeText(label, zone.x, zone.y);
