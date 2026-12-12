@@ -170,18 +170,20 @@
       }
     }
     const shafts = [[0,2,4,7,9,11],[1,3,5,6,8,10,12],[0,2,4,6,9,11]];
-    const bells = [[1,5,9,11],[3,6,10],[1,5,9,12],[3,7,10]];
+
     routes.forEach((route, row) => route.forEach((point, i) => {
       const [x,y] = point;
       hollow(x, y, 215 + 150 * seed(x), 155 + 105 * seed(y + i));
       if (i) tunnel(route[i-1], point, 108 + 50 * seed(x+y));
       if (shafts[row]?.includes(i)) tunnel(point, routes[row+1][i], 106);
-      if (bells[row].includes(i)) {
-        hollow(x, y-145, 158, 147);
-        pockets.push({ x, y: caveTop + y - 125 });
-      }
       chambers.push({ x, y: caveTop + y });
     }));
+    // One refuge above the portal and two in the outer galleries.
+    // Allow about 15 seconds at top speed including acceleration and turns.
+    for (const [x, y] of [[4480, 1415], [435, 3045], [8780, 405]]) {
+      hollow(x, y - 20, 158, 147);
+      pockets.push({ x, y: caveTop + y });
+    }
   }
   function inPocket(x, y) {
     return y >= caveTop && pockets.some(p => y <= p.y && ellipse(x, y, [p.x, p.y, 136, 123]) <= 1);

@@ -26,13 +26,14 @@ const ocean = distances([{ x: W.spawn.x, y: 16 }]);
 assert(ocean.has(tileId(ship)));
 const reachable = distances([cave]);
 assert(!reachable.has(tileId(ship)));
-assert.equal(W.pockets.length, 14);
+assert.equal(W.pockets.length, 3);
 for (const room of [...W.chambers, ...W.pockets, ...dive.treasures.filter(t => t.y >= W.caveTop)]) {
   assert(reachable.has(tileId(room)));
 }
 const air = distances(W.pockets);
 const farthest = Math.max(...[...reachable.keys()].map(id => air.get(id)));
-assert(farthest * 2 < dive.value('speed') * dive.value('air'));
+const maxValue = id => window.DepthSimulation.upgrades.find(item => item.id === id).values.at(-1);
+assert(farthest * 2 < maxValue("speed") * maxValue("air"));
 console.log('Reachable tiles', ocean.size, reachable.size, 'max distance to air', farthest);
 Object.assign(p, ship);
 idle();
@@ -62,3 +63,42 @@ idle();
 assert(!dive.inCaves && dive.insideWreck);
 idle();
 assert(!dive.inCaves);
+
+// Short routes in cave-local coordinates. Time only the part outside air,
+// using the actual acceleration, collision checks and 60 Hz game timestep.
+const routes = [
+  [[565,3013],[787,2963],[909,2963],[1523,2989],[1645,2989],[2957,2669],
+    [3059,2259],[3469,2061],[3763,1427],[3859,1395],[4013,1395],[4345,1415]],
+  [[8645,405],[8653,403],[8653,461],[8083,595],[8013,973],[7885,1197],[7853,1229],
+    [7725,1325],[7501,1357],[6483,1427],[5805,1485],[5587,1485],[4615,1415]],
+];
+function swim(path) {
+  const run = new DepthSimulation.Dive(() => {}, () => {});
+  run.profile.levels.speed = window.DepthSimulation.upgrades.find(item => item.id === 'speed').values.length - 1;
+  const player = run.player;
+  Object.assign(player, { x: path[0][0], y: W.caveTop + path[0][1] });
+  assert(W.inPocket(player.x, player.y));
+  let start = 0;
+  let next = 1;
+  for (let frame = 1; frame <= 20 * 60; frame++) {
+    const dx = path[next][0] - player.x;
+    const dy = W.caveTop + path[next][1] - player.y;
+    const distance = Math.hypot(dx, dy) || 1;
+    if (distance < 8 && next < path.length - 1) next++;
+    run.step(1 / 60, { x: dx / distance, y: dy / distance, boost: false });
+    if (!start && !run.breathing) start = frame;
+    if (start && run.breathing) {
+      const [x, y] = path.at(-1);
+      assert(Math.hypot(player.x - x, player.y - W.caveTop - y) < 270);
+      return (frame - start) / 60;
+    }
+  }
+  assert.fail('Did not reach the next pocket');
+}
+for (const route of routes) {
+  for (const path of [route, [...route].reverse()]) {
+    const seconds = swim(path);
+    console.log('Pocket to pocket without boost:', seconds.toFixed(2), 's');
+    assert(Math.abs(seconds - 15) < .25);
+  }
+}
