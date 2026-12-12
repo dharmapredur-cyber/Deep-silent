@@ -102,3 +102,31 @@ for (const route of routes) {
     assert(Math.abs(seconds - 15) < .25);
   }
 }
+
+// All patrols are accessible and cannot chase the player into a refuge.
+const guards = dive.predators.filter(fish => fish.homeY >= W.caveTop);
+assert.equal(guards.length, 20);
+assert.deepEqual(new Set(guards.map(fish => fish.type)), new Set([0, 1, 2, 3]));
+for (const guard of guards) {
+  const info = W.predatorTypes[guard.type];
+  assert(!guard.dead && reachable.has(tileId(guard)) && W.fits(guard.x, guard.y, 17));
+  for (const refuge of [cave, ...W.pockets]) {
+    assert(Math.hypot(guard.homeX - refuge.x, guard.homeY - refuge.y) > info.range * 1.7 + 136);
+  }
+  const encounter = new DepthSimulation.Dive(() => {}, () => {});
+  const enemy = encounter.predators[guard.id];
+  const diver = encounter.player;
+  Object.assign(diver, { x: enemy.x + 90, y: enemy.y });
+  const lives = diver.lives;
+  for (let i = 0; i < 60 && diver.lives === lives; i++) encounter.updatePredators(1 / 60);
+  assert(enemy.chasing && diver.lives === lives - info.damage);
+  encounter.hitPredator(enemy, info.hp, enemy.x, enemy.y);
+  assert(enemy.dead && encounter.pendingXp === info.xp);
+  Object.assign(diver, W.pockets[0]);
+  encounter.step(1 / 60, { x: 0, y: 0 });
+  assert.equal(encounter.profile.xp, info.xp);
+  encounter.now += 180001;
+  encounter.recoverPredators();
+  assert(!encounter.predators[guard.id].dead);
+}
+console.log('Cave patrols checked:', guards.length);

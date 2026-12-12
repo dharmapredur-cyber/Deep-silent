@@ -144,6 +144,7 @@
   const caveZone = { id: 'grotto', name: 'Затопленные пещеры' };
   const pockets = [];
   const chambers = [];
+  const cavePatrols = [];
   function carveCaves() {
     // Coordinates below are relative to the ceiling of the second map.
     const routes = [
@@ -178,6 +179,21 @@
       if (shafts[row]?.includes(i)) tunnel(point, routes[row+1][i], 106);
       chambers.push({ x, y: caveTop + y });
     }));
+    // [chamber index, predator type] per gallery. Keep pursuit radii clear
+    // of the portal and the three air pockets, even for deep sharks.
+    const guards = [
+      [[1,0], [3,1], [5,0], [8,2], [11,1]],
+      [[0,1], [2,2], [5,2], [8,1], [10,3]],
+      [[2,2], [4,3], [7,2], [9,3], [11,2]],
+      [[2,3], [4,2], [6,3], [8,2], [10,3]],
+    ];
+    guards.forEach((group, row) => {
+      for (const [index, type] of group) {
+        const [x, y] = routes[row][index];
+        cavePatrols.push({ x, y: caveTop + y, type });
+      }
+    });
+
     // One refuge above the portal and two in the outer galleries.
     // Allow about 15 seconds at top speed including acceleration and turns.
     for (const [x, y] of [[4480, 1415], [435, 3045], [8780, 405]]) {
@@ -463,6 +479,8 @@
       treasures.push({ id: treasures.length, x: room.x + random() * 180 - 90,
         y: room.y + 65, type: 1 + Math.floor(random() * 4) });
     }
+    // Append without changing saved ocean IDs or the treasure sequence.
+    for (const patrol of cavePatrols) predators.push({ ...patrol, active: true });
     return { treasures, predators };
   }
 
